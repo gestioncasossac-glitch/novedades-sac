@@ -362,5 +362,24 @@ body.es-noche .lp-rayos { opacity: .05; }
 .prefijo { display: flex; align-items: stretch; border: 2px solid var(--linea); border-radius: 12px; overflow: hidden; background: #fff; transition: border .15s, box-shadow .15s; }
 .prefijo:focus-within { border-color: var(--azul-vivo); box-shadow: 0 0 0 4px rgba(37,99,235,.15); }
 .prefijo > span { display: grid; place-items: center; padding: 0 16px; background: var(--azul-noche); color: var(--oro); font-weight: 800; letter-spacing: 1.5px; font-size: 16px; }
-.prefijo .input { border: 0; border-radius: 0; box-shadow: none !important; letter-spacing: 2px; font-weight: 800; font-size: 18px; }
+.prefijo .input { border: 0; border-radius: 0; box-shadow: none !important; letter-spacing: 1px; font-weight: 800; font-size: 18px; }
 @media (prefers-reduced-motion: reduce) { .ent, .vista-in { animation: none; opacity: 1; transform: none; } .lp-globo { opacity: 1; } }
+
+
+/* =====================================================================
+   CARGA DE INICIO · Amanecer llanero
+   ===================================================================== */
+.amanecer { position: fixed; inset: 0; z-index: 95; overflow: hidden; background: linear-gradient(180deg, #040B22 0%, #0B1E55 55%, #2B3A78 75%, #6E4A7A 100%); transition: opacity .6s ease-in, visibility .6s; }
+.amanecer.fuera { opacity: 0; visibility: hidden; }
+.am-sol { position: absolute; left: 50%; width: 150px; height: 150px; margin-left: -75px; bottom: -150px; border-radius: 50%;
+  background: radial-gradient(circle, #FFF2B8 0 35%, #FFC20E 60%, rgba(255,159,28,0) 72%); box-shadow: 0 0 120px 40px rgba(255,170,40,.25); }
+.am-h { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; color: #0E0A14; }
+.am-h svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.am-t { position: absolute; left: 0; right: 0; bottom: 15%; text-align: center; font-weight: 800; letter-spacing: 5px; font-size: 12px; color: #FFD87A; z-index: 2; }
+.am-t.saludo { font-size: 22px; letter-spacing: .5px; color: #FFF4D0; animation: lp-entra .45s ease-out both; }
+
+/* Carga interna: overlay con anillo dorado sobre fondo blanco */
+.cargador.overlay { z-index: 88; background: rgba(243,246,253,.88); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: aparecer .2s ease-out; }
+.cargador.overlay::after { display: none; }
+.cargador.overlay .cg { width: 130px; height: 130px; }
+.cargador.overlay .cg img { width: 82px; }

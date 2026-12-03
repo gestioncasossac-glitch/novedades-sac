@@ -42,6 +42,44 @@
     document.body.classList.toggle('en-portada', !!on);
     var h = FX.horaColombia(); document.body.classList.toggle('es-noche', !!on && (h >= 19 || h < 5));
   }
+  /* Carga interna: anillo dorado con el escudo mientras la app "piensa" */
+  var Pensando = (function () {
+    var el = null, p = 0, cuantos = 0, fin = false, timer = null, txt = '';
+    function html() {
+      return '<div class="cg"><svg viewBox="0 0 156 156"><defs><linearGradient id="cgOro2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD54A"/><stop offset="1" stop-color="#D99A00"/></linearGradient></defs>' +
+        '<circle class="pista" cx="78" cy="78" r="70"/><circle class="arco" cx="78" cy="78" r="70" style="stroke:url(#cgOro2)"/></svg><div class="halo"></div><img src="assets/escudo.webp" alt=""></div>' +
+        '<div class="cg-txt"><span class="t"></span> <b class="pct">0%</b></div>';
+    }
+    function pintar() {
+      if (!el) return;
+      $('.arco', el).style.strokeDashoffset = 440 - 440 * p / 100;
+      var img = $('img', el); img.style.filter = 'grayscale(' + (1 - p / 100) + ')'; img.style.opacity = .35 + .65 * p / 100;
+      $('.pct', el).textContent = Math.round(p) + '%'; $('.t', el).textContent = txt;
+    }
+    function loop() {
+      if (!el) return;
+      p += fin ? (100 - p) * .3 + 2 : (92 - p) * .035;
+      if (p > 100) p = 100; pintar();
+      if (fin && p >= 100) { var x = el; el = null; setTimeout(function () { x.classList.add('fuera'); setTimeout(function () { x.remove(); }, 420); }, 120); return; }
+      requestAnimationFrame(loop);
+    }
+    function mostrar(t) {
+      cuantos++; txt = t || 'Cargando…'; fin = false;
+      if (el) { pintar(); return; }
+      if (timer) return;
+      timer = setTimeout(function () {
+        timer = null; if (!cuantos) return;
+        el = document.createElement('div'); el.className = 'cargador overlay'; el.innerHTML = html(); document.body.appendChild(el);
+        p = 0; pintar(); loop();
+      }, 140);
+    }
+    function ocultar() { cuantos = Math.max(0, cuantos - 1); if (!cuantos) { fin = true; if (timer) { clearTimeout(timer); timer = null; } } }
+    return {
+      con: function (promesa, t) { mostrar(t); return promesa.then(function (r) { ocultar(); return r; }, function (e) { ocultar(); throw e; }); }
+    };
+  })();
+  function apiCarga(accion, datos, texto) { return Pensando.con(api(accion, datos), texto); }
+
   function ir(e, fn) { FX.transicion(e, function () { fn(); window.scrollTo(0, 0); }); }
   // Cada pestaña guarda su propia sesión (sessionStorage) y además la última en localStorage para reabrir la app.
   function guardarSesion(r) {
@@ -171,7 +209,7 @@
   }
   function entrarCom(codigo, ev) {
     var pos = ev ? { clientX: ev.clientX, clientY: ev.clientY } : null;
-    api('loginCom', { codigo: codigo }).then(function (r) {
+    apiCarga('loginCom', { codigo: codigo }, 'Ingresando…').then(function (r) {
       guardarSesion(r);
       localStorage.setItem('nov_ultimoCom', JSON.stringify({ codigo: r.usuario.codigo, unidad: r.usuario.unidad }));
       ST.comTab = 'nueva'; ir(pos, inicioCom);
@@ -195,7 +233,7 @@
       e.preventDefault();
       var b = $('#fst [type=submit]'); b.disabled = true; b.textContent = 'Verificando…';
       var r0 = b.getBoundingClientRect(), pos = { clientX: r0.left + r0.width / 2, clientY: r0.top + r0.height / 2 };
-      api('loginStaff', { usuario: $('#us').value, clave: $('#cl').value }).then(function (r) {
+      apiCarga('loginStaff', { usuario: $('#us').value, clave: $('#cl').value }, 'Verificando…').then(function (r) {
         guardarSesion(r); ST.stFiltro = 'pendientes'; ir(pos, inicioStaff);
       }).catch(function (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Ingresar'; });
     };
@@ -213,8 +251,9 @@
     refrescarCom();
     clearInterval(ST.timer); ST.timer = setInterval(function () { if (!$modal.innerHTML) refrescarCom(); }, 60000);
   }
-  function refrescarCom() {
-    return api('misNovedades').then(function (l) { ST.novs = l; pintarBadge(); if (ST.comTab === 'lista' && !$modal.innerHTML) pintarListaNovs(); }).catch(function () {});
+  function refrescarCom(conAnillo) {
+    var pr = conAnillo ? apiCarga('misNovedades', null, 'Cargando tus novedades…') : api('misNovedades');
+    return pr.then(function (l) { ST.novs = l; pintarBadge(); if (ST.comTab === 'lista' && !$modal.innerHTML) pintarListaNovs(); }).catch(function () {});
   }
   function pintarBadge() {
     var n = ST.novs.filter(function (x) { return x.estado === E.RES && !x.leidoCom; }).length;
@@ -222,7 +261,7 @@
   }
   function pintarCom() {
     $$('[data-tab]').forEach(function (b) { b.classList.toggle('activo', b.dataset.tab === ST.comTab); });
-    if (ST.comTab === 'nueva') pintarNueva(); else pintarListaNovs();
+    if (ST.comTab === 'nueva') pintarNueva(); else { pintarListaNovs(); refrescarCom(true); }
     window.scrollTo(0, 0);
   }
 
@@ -314,7 +353,7 @@
     v.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>Nueva novedad</h2></div><div class="tarjeta" id="cform">' + formHTML() + '</div>';
     bindForm($('#cform'), null, function (datos) {
       function enviar(conf) {
-        return api('crear', { datos: datos, confirmarDuplicado: conf }).then(function (n) {
+        return apiCarga('crear', { datos: datos, confirmarDuplicado: conf }, 'Registrando novedad…').then(function (n) {
           ST.novs.unshift(n); exito(n);
         }).catch(function (e) {
           if (e.code === 'DUPLICADO') return confirmar(e.message, 'Registrar de todas formas').then(function (si) { if (si) return enviar(true); });
@@ -430,7 +469,7 @@
           $$('[data-e]', c).forEach(function (b) { b.onclick = function () { val = +b.dataset.e; $$('[data-e]', c).forEach(function (x) { x.classList.toggle('on', +x.dataset.e <= val); }); $('#bcal', c).disabled = false; }; });
           $('#bcal', c).onclick = function () {
             this.disabled = true;
-            api('calificar', { id: n.id, estrellas: val, comentario: $('#ccal', c).value }).then(function (r) {
+            apiCarga('calificar', { id: n.id, estrellas: val, comentario: $('#ccal', c).value }, 'Enviando calificación…').then(function (r) {
               reemplazar(r); pintarBadge(); toast('¡Gracias por calificar! La novedad quedó cerrada.'); detalleCom(r.id); pintarListaNovs();
             }).catch(function (e) { toast(e.message, true); $('#bcal', c).disabled = false; });
           };
@@ -445,7 +484,7 @@
   function editarCom(n) {
     abrirModal('<h3>Editar ' + esc(n.id) + '</h3>', '<div class="ayuda" style="color:var(--gris)">Quien responde verá que la novedad fue editada.</div><div class="tarjeta" id="cform">' + formHTML(n) + '</div>', function (c) {
       bindForm($('#cform', c), n, function (datos) {
-        return api('editar', { id: n.id, datos: datos }).then(function (r) { reemplazar(r); toast('Cambios guardados.'); detalleCom(r.id); pintarListaNovs(); });
+        return apiCarga('editar', { id: n.id, datos: datos }, 'Guardando cambios…').then(function (r) { reemplazar(r); toast('Cambios guardados.'); detalleCom(r.id); pintarListaNovs(); });
       });
     });
   }
@@ -464,11 +503,12 @@
     modoPortada(false);
     $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho vista-in" id="vista">' + cargando('Cargando novedades…') + '</main>';
     bindSalir();
-    refrescarStaff();
+    refrescarStaff(true);
     clearInterval(ST.timer); ST.timer = setInterval(function () { if (!$modal.innerHTML) refrescarStaff(); }, 60000);
   }
-  function refrescarStaff() {
-    return api('bandeja').then(function (l) { ST.novs = l; pintarStaff(); }).catch(function (e) { toast(e.message, true); });
+  function refrescarStaff(conAnillo) {
+    var pr = conAnillo ? apiCarga('bandeja', null, 'Cargando novedades…') : api('bandeja');
+    return pr.then(function (l) { ST.novs = l; pintarStaff(); }).catch(function (e) { toast(e.message, true); });
   }
   function promedio(arr) { return arr.length ? arr.reduce(function (a, b) { return a + b; }, 0) / arr.length : null; }
   function pintarStaff() {
@@ -505,7 +545,7 @@
     $('#bst').oninput = function (e) { ST.stBuscar = e.target.value; var p = e.target.selectionStart; pintarStaff(); var nb = $('#bst'); nb.focus(); nb.setSelectionRange(p, p); };
     $('#fu').onchange = function (e) { ST.stUnidad = e.target.value; pintarStaff(); };
     if (admin) { $('#ft').onchange = function (e) { ST.stTipo = e.target.value; pintarStaff(); }; $('#bcsv').onclick = exportarCSV; }
-    $('#brf').onclick = refrescarStaff;
+    $('#brf').onclick = function () { refrescarStaff(true); };
     $$('[data-nov]').forEach(function (tr) { tr.onclick = function () { detalleStaff(tr.dataset.nov); }; });
   }
   function filaStaff(n) {
@@ -534,14 +574,14 @@
         var bt = $('#btomar', c);
         if (bt) bt.onclick = function () {
           bt.disabled = true;
-          api('tomar', { id: n.id }).then(function (r) { reemplazar(r); toast('Caso tomado: ahora está En revisión.'); detalleStaff(r.id); pintarStaff(); })
+          apiCarga('tomar', { id: n.id }, 'Tomando caso…').then(function (r) { reemplazar(r); toast('Caso tomado: ahora está En revisión.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); bt.disabled = false; });
         };
         $('#bresp', c).onclick = function () {
           var txt = $('#resp', c).value.trim();
           if (txt.length < 5) return toast('Escribe la respuesta.', true);
           var b = this; b.disabled = true;
-          api('responder', { id: n.id, respuesta: txt }).then(function (r) { reemplazar(r); toast('Respuesta enviada al COM.'); detalleStaff(r.id); pintarStaff(); })
+          apiCarga('responder', { id: n.id, respuesta: txt }, 'Enviando respuesta…').then(function (r) { reemplazar(r); toast('Respuesta enviada al COM.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); b.disabled = false; });
         };
       });
@@ -557,28 +597,24 @@
 
   /* ---------------- Arranque con pantalla de carga ---------------- */
   function arrancar() {
-    var cg = $('#cargador'), arco = $('#cgArco'), img = $('#cgImg'), pct = $('#cgPct'), txt = $('#cgTxt');
+    var cg = $('#cargador'), sol = $('#amSol'), txt = $('#amTxt');
     var p = 0, listo = false, fallo = null, ini = Date.now();
-    function pintar() {
-      arco.style.strokeDashoffset = 440 - 440 * p / 100;
-      img.style.filter = 'grayscale(' + (1 - p / 100) + ') brightness(' + (1.15 - p * .0015) + ')'; img.style.opacity = .35 + .65 * p / 100;
-      if (pct) pct.textContent = Math.round(p) + '%';
-    }
-    function terminar() {
-      if (fallo) { cg.classList.add('fuera'); return errorInicio(fallo); }
-      txt.innerHTML = '<span class="cg-saludo">¡' + FX.saludo() + '!</span>';
-      setTimeout(function () {
-        if (leerSesion()) { if (ST.user.rol === 'COM') inicioCom(); else inicioStaff(); } else portada();
-        cg.classList.add('fuera'); setTimeout(function () { cg.remove(); }, 600);
-      }, 550);
-    }
     (function paso() {
       p += (listo || fallo) ? (100 - p) * .2 + 1 : (90 - p) * .025;
       if (p > 100) p = 100;
-      pintar();
-      if (p >= 100 && Date.now() - ini > 1100) return terminar();
+      sol.style.bottom = (-150 + p * 3.7) + 'px';
+      txt.textContent = 'AMANECIENDO EN EL LLANO… ' + Math.round(p) + '%';
+      if (p >= 100 && Date.now() - ini > 1300) return terminar();
       requestAnimationFrame(paso);
     })();
+    function terminar() {
+      if (fallo) { cg.classList.add('fuera'); return errorInicio(fallo); }
+      txt.className = 'am-t saludo'; txt.textContent = '¡' + FX.saludo() + '!';
+      setTimeout(function () {
+        if (leerSesion()) { if (ST.user.rol === 'COM') inicioCom(); else inicioStaff(); } else portada();
+        cg.classList.add('fuera'); setTimeout(function () { cg.remove(); }, 700);
+      }, 750);
+    }
     api('catalogo').then(function (cat) { ST.cat = cat; listo = true; }).catch(function (e) { fallo = e; });
   }
   function errorInicio(e) {
