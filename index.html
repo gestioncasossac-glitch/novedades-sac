@@ -10,16 +10,25 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css?v=4">
 </head>
 <body>
+<div class="cargador" id="cargador">
+  <div class="cg">
+    <svg viewBox="0 0 156 156"><defs><linearGradient id="cgOro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD54A"/><stop offset="1" stop-color="#D99A00"/></linearGradient></defs>
+      <circle class="pista" cx="78" cy="78" r="70"/><circle class="arco" id="cgArco" cx="78" cy="78" r="70"/></svg>
+    <div class="halo"></div><img id="cgImg" src="assets/escudo.webp" alt="">
+  </div>
+  <div class="cg-txt" id="cgTxt">Cargando <b id="cgPct">0%</b></div>
+</div>
 <div id="app" aria-live="polite"></div>
 <div id="modal-root"></div>
 <div id="toast-root"></div>
-<script src="js/config.js?v=3"></script>
-<script src="js/core.js?v=3"></script>
-<script src="js/api.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/fx.js?v=4"></script>
+<script src="js/core.js?v=4"></script>
+<script src="js/api.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

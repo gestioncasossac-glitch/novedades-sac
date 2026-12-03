@@ -34,7 +34,15 @@
     var t = document.createElement('div'); t.className = 'toast' + (error ? ' error' : ''); t.textContent = msg;
     $toast.appendChild(t); setTimeout(function () { t.remove(); }, 4200);
   }
-  function cargando() { return '<div class="cargando"><div class="rueda"></div></div>'; }
+  function cargando(txt) {
+    return '<div class="cargando"><div class="mini"><svg viewBox="0 0 66 66"><circle class="pista" cx="33" cy="33" r="30"/><circle class="arco" cx="33" cy="33" r="30"/></svg>' +
+      '<img src="assets/escudo.webp" alt=""></div>' + esc(txt || 'Cargando…') + '</div>';
+  }
+  function modoPortada(on) {
+    document.body.classList.toggle('en-portada', !!on);
+    var h = FX.horaColombia(); document.body.classList.toggle('es-noche', !!on && (h >= 19 || h < 5));
+  }
+  function ir(e, fn) { FX.transicion(e, function () { fn(); window.scrollTo(0, 0); }); }
   // Cada pestaña guarda su propia sesión (sessionStorage) y además la última en localStorage para reabrir la app.
   function guardarSesion(r) {
     ST.token = r.token; ST.user = r.usuario;
@@ -49,7 +57,7 @@
   }
   function salir() {
     [sessionStorage, localStorage].forEach(function (s) { try { s.removeItem('nov_token'); s.removeItem('nov_user'); } catch (e) {} });
-    ST.user = null; ST.token = null; ST.novs = []; clearInterval(ST.timer); cerrarModal(); portada();
+    ST.user = null; ST.token = null; ST.novs = []; clearInterval(ST.timer); cerrarModal(); ir(null, portada);
   }
   function api(accion, datos) {
     datos = datos || {}; if (ST.token && !datos.token) datos.token = ST.token;
@@ -91,21 +99,39 @@
     });
   }
 
-  /* ---------------- Portada ---------------- */
+  /* ---------------- Portada (Atardecer premium) ---------------- */
+  var PALMA = '<symbol id="palma" viewBox="0 0 100 200"><path d="M50 200C48 150 46 110 52 60" stroke="currentColor" stroke-width="5" fill="none"/><path d="M52 60C35 45 15 48 2 62 18 52 34 54 52 62ZM52 60C70 44 88 46 99 58 84 52 68 54 52 62ZM52 60C44 38 30 28 14 26 30 34 42 44 50 62ZM52 60C62 36 76 26 92 24 76 34 64 46 54 62ZM52 60C52 40 56 24 62 12 58 28 56 44 54 62Z" fill="currentColor"/></symbol>';
+  function fondoLlano() {
+    return '<div class="lp-cielo"></div><div class="lp-rayos"></div><div class="lp-sol"></div>' +
+      '<div class="lp-capa lp-l1" data-depth=".012"><svg viewBox="0 0 1440 300" preserveAspectRatio="none"><path d="M0 200C200 150 420 190 640 160S1060 120 1240 160 1440 150 1440 150V300H0Z" fill="currentColor"/></svg></div>' +
+      '<div class="lp-capa lp-l2" data-depth=".025"><svg viewBox="0 0 1440 260" preserveAspectRatio="none"><path d="M0 200C220 180 460 215 700 195S1140 170 1440 200V260H0Z" fill="currentColor"/></svg></div>' +
+      '<div class="lp-capa lp-l3" data-depth=".045"><svg viewBox="0 0 1440 220" preserveAspectRatio="none"><defs>' + PALMA + '</defs><path d="M0 180C300 165 600 195 900 182S1300 170 1440 178V220H0Z" fill="currentColor"/>' +
+      '<use href="#palma" x="60" y="20" width="90" height="170"/><use href="#palma" x="140" y="70" width="55" height="115"/><use href="#palma" x="1250" y="30" width="85" height="160"/><use href="#palma" x="1330" y="85" width="50" height="100"/></svg></div>' +
+      '<canvas class="lp-fx"></canvas>' + (API.demo ? '<span class="lp-demo">MODO DEMO</span>' : '');
+  }
+  function animarFondo() {
+    FX.parallax($$('.lp-capa'));
+    FX.luciernagas($('.lp-fx'), document.body.classList.contains('es-noche') ? 40 : 22, document.body.classList.contains('es-noche') ? '255,206,64' : '255,240,200');
+  }
   function portada() {
-    $app.innerHTML = '<section class="portada">' +
-      (API.demo ? '<span class="demo-tag">MODO DEMO</span>' : '') +
-      '<img class="escudo" src="assets/escudo.webp" alt="Escudo Gerencia Llanos">' +
-      '<div class="cinta">Novedades SAC</div>' +
-      '<div class="sub">CD Villavicencio · Gerencia Llanos</div>' +
-      '<div class="acciones">' +
-      '<button class="btn btn-oro" data-ir="com">🚚 Soy COM · Reportar novedad</button>' +
-      '<button class="btn btn-blanco" data-ir="staff">🗂️ SAC · Cartera · Admin</button></div>' +
-      '<div class="burbuja">¡Reporta tu novedad en menos de un minuto!</div>' +
-      '<img class="chigui" src="assets/chigui.webp" alt="Chigüi">' +
-      '</section>';
-    $('[data-ir=com]').onclick = loginCom;
-    $('[data-ir=staff]').onclick = loginStaff;
+    modoPortada(true);
+    var sal = FX.saludo();
+    $app.innerHTML = fondoLlano() + '<main class="lp-ui">' +
+      '<div class="lp-esc ent" style="--i:0" id="lpEsc"><img src="assets/escudo.webp" alt="Escudo Gerencia Llanos"></div>' +
+      '<div class="ent" style="--i:1;display:grid;gap:6px;justify-items:center"><span class="lp-ceja">GERENCIA LLANOS · CD VILLAVICENCIO</span>' +
+      '<div class="lp-saludo">' + sal + ' 👋</div><h1 class="lp-h1">Novedades SAC</h1></div>' +
+      '<div class="lp-panel ent" style="--i:2"><img class="lp-chigui" id="lpChigui" src="assets/chigui.webp" alt="Chigüi">' +
+      '<span class="lp-globo">¡' + sal + '! ¿Qué reportamos hoy?</span>' +
+      '<p>Reporta, gestiona y mide las novedades de entrega y cartera.</p>' +
+      '<nav class="lp-accesos"><button class="lp-acc" data-ir="com"><span class="ico">🚚</span><span><b>Soy COM</b><small>Reportar y consultar mis novedades</small></span><span class="fl">→</span></button>' +
+      '<button class="lp-acc g" data-ir="staff"><span class="ico">📊</span><span><b>Gestión</b><small>SAC · Cartera · Administración</small></span><span class="fl">→</span></button></nav></div>' +
+      '<div class="lp-pie ent" style="--i:3">Uso interno · Gerencia Llanos</div></main>';
+    animarFondo();
+    FX.tilt($('#lpEsc'), 14);
+    FX.magnetico($$('.lp-acc'));
+    var ch = $('#lpChigui'); ch.onclick = function () { ch.classList.remove('saluda'); void ch.offsetWidth; ch.classList.add('saluda'); };
+    $('[data-ir=com]').onclick = function (e) { ir(e, loginCom); };
+    $('[data-ir=staff]').onclick = function (e) { ir(e, loginStaff); };
   }
 
   /* ---------------- Ingreso COM (sin clave) ---------------- */
@@ -113,16 +139,17 @@
     var ultimo = null; try { ultimo = JSON.parse(localStorage.getItem('nov_ultimoCom')); } catch (e) {}
     var cat = ST.cat;
     if (!ST.unidadSel && ultimo) ST.unidadSel = ultimo.unidad;
+    modoPortada(false);
     $app.innerHTML = '<header class="cabecera"><div class="fila"><img src="assets/escudo.webp" alt=""><div><h1>Novedades SAC</h1><div class="quien">Ingreso de COM</div></div><div class="sp"></div><button class="salir" data-volver>← Inicio</button></div><div class="soga"></div></header>' +
-      '<main class="contenedor">' +
+      '<main class="contenedor vista-in">' +
       (ultimo ? '<button class="btn btn-azul btn-bloque" data-ultimo style="margin-bottom:18px">Continuar como ' + esc(ultimo.codigo) + ' · ' + esc(ultimo.unidad) + ' →</button>' : '') +
       '<div class="titulo-sec"><span class="marca"></span><h2>1. Tu unidad de negocio</h2></div>' +
       '<div class="chips" style="margin-bottom:22px">' + cat.unidades.map(function (u) {
         return '<button class="chip' + (ST.unidadSel === u ? ' activo' : '') + '" data-unidad="' + esc(u) + '">' + esc(u) + '</button>';
       }).join('') + '</div>' +
       '<div id="paso2"></div></main>';
-    $('[data-volver]').onclick = portada;
-    if (ultimo) $('[data-ultimo]').onclick = function () { entrarCom(ultimo.codigo); };
+    $('[data-volver]').onclick = function (e) { ir(e, portada); };
+    if (ultimo) $('[data-ultimo]').onclick = function (e) { entrarCom(ultimo.codigo, e); };
     $$('[data-unidad]').forEach(function (b) { b.onclick = function () { ST.unidadSel = b.dataset.unidad; ST.comBuscarLista = ''; loginCom(); }; });
     if (ST.unidadSel) pintarListaCom();
   }
@@ -137,44 +164,47 @@
       $('#lcom').innerHTML = lista.map(function (c) {
         return '<button class="item-com" data-com="' + esc(c.codigo) + '"><span class="av">' + esc(c.codigo.slice(-3)) + '</span><span><b>' + esc(c.nombre || c.codigo) + '</b><small>' + esc(c.nombre ? c.codigo + ' · ' : '') + esc(c.zona) + '</small></span></button>';
       }).join('') || '<div class="vacio">No hay COM que coincidan.</div>';
-      $$('[data-com]').forEach(function (b) { b.onclick = function () { entrarCom(b.dataset.com); }; });
+      $$('[data-com]').forEach(function (b) { b.onclick = function (e) { entrarCom(b.dataset.com, e); }; });
     }
     $('#bcom').oninput = function (e) { ST.comBuscarLista = e.target.value; pintar(); };
     pintar();
   }
-  function entrarCom(codigo) {
+  function entrarCom(codigo, ev) {
+    var pos = ev ? { clientX: ev.clientX, clientY: ev.clientY } : null;
     api('loginCom', { codigo: codigo }).then(function (r) {
       guardarSesion(r);
       localStorage.setItem('nov_ultimoCom', JSON.stringify({ codigo: r.usuario.codigo, unidad: r.usuario.unidad }));
-      ST.comTab = 'nueva'; inicioCom();
+      ST.comTab = 'nueva'; ir(pos, inicioCom);
     }).catch(function (e) { toast(e.message, true); });
   }
 
   /* ---------------- Ingreso SAC / Cartera / Admin ---------------- */
   function loginStaff() {
-    $app.innerHTML = '<section class="portada" style="justify-content:center">' +
-      '<img class="escudo" src="assets/escudo.webp" alt="" style="width:150px">' +
-      '<div class="cinta" style="font-size:24px">Gestión de novedades</div>' +
-      '<form class="tarjeta" id="fst" style="width:min(380px,100%);margin-top:18px;text-align:left">' +
+    modoPortada(true);
+    $app.innerHTML = fondoLlano() + '<main class="lp-ui">' +
+      '<div class="lp-esc ent" style="--i:0;width:min(130px,34vw)" id="lpEsc"><img src="assets/escudo.webp" alt=""></div>' +
+      '<form class="lp-form ent" style="--i:1" id="fst"><h2>Gestión de novedades</h2>' +
       '<div class="campo"><label for="us">Usuario</label><input class="input" id="us" autocomplete="username" autocapitalize="none" required></div>' +
       '<div class="campo"><label for="cl">Clave</label><input class="input" id="cl" type="password" autocomplete="current-password" required></div>' +
       '<button class="btn btn-oro btn-bloque" type="submit">Ingresar</button>' +
-      (API.demo ? '<p class="campo ayuda" style="margin:12px 0 0;text-align:center">Demo: usuario <b>sac</b>, <b>cartera</b> o <b>admin</b> · clave <b>demo</b></p>' : '') +
-      '<button type="button" class="btn btn-linea btn-bloque" data-volver style="margin-top:10px">← Volver</button></form></section>';
-    $('[data-volver]').onclick = portada;
+      (API.demo ? '<p class="ayuda" style="margin:12px 0 0;text-align:center;font-size:13px;color:var(--gris)">Demo: usuario <b>sac</b>, <b>cartera</b> o <b>admin</b> · clave <b>demo</b></p>' : '') +
+      '<button type="button" class="btn btn-linea btn-bloque" data-volver style="margin-top:10px">← Volver</button></form></main>';
+    animarFondo(); FX.tilt($('#lpEsc'), 12);
+    $('[data-volver]').onclick = function (e) { ir(e, portada); };
     $('#fst').onsubmit = function (e) {
       e.preventDefault();
-      var b = $('#fst [type=submit]'); b.disabled = true;
+      var b = $('#fst [type=submit]'); b.disabled = true; b.textContent = 'Verificando…';
+      var r0 = b.getBoundingClientRect(), pos = { clientX: r0.left + r0.width / 2, clientY: r0.top + r0.height / 2 };
       api('loginStaff', { usuario: $('#us').value, clave: $('#cl').value }).then(function (r) {
-        guardarSesion(r); ST.stFiltro = 'pendientes'; inicioStaff();
-      }).catch(function (e) { toast(e.message, true); b.disabled = false; });
+        guardarSesion(r); ST.stFiltro = 'pendientes'; ir(pos, inicioStaff);
+      }).catch(function (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Ingresar'; });
     };
   }
 
   /* =================== VISTA COM =================== */
   function inicioCom() {
-    var u = ST.user;
-    $app.innerHTML = cabecera(u.codigo + ' · ' + u.unidad) + '<main class="contenedor" id="vista"></main>' +
+    var u = ST.user; modoPortada(false);
+    $app.innerHTML = cabecera(u.codigo + ' · ' + u.unidad) + '<main class="contenedor vista-in" id="vista"></main>' +
       '<nav class="nav-inf"><button data-tab="nueva"><span class="i">📝</span>Nueva novedad</button>' +
       '<button data-tab="lista"><span class="i">📋</span>Mis novedades<span class="badge" id="badge"></span></button></nav>';
     bindSalir();
@@ -197,11 +227,12 @@
   }
 
   /* ----- Formulario (crear / editar) ----- */
+  function soloDigitos(v) { return String(v || '').replace(/^DT/i, '').replace(/\D/g, ''); }
   function formHTML(n) {
     n = n || {};
     return '<form id="fnov" novalidate>' +
-      '<div class="campo"><label for="dt">DT *</label><input class="input mayus" id="dt" maxlength="20" placeholder="Ej: DT-48211" value="' + esc(n.dt) + '" autocomplete="off"><span class="error-campo" id="e-dt"></span></div>' +
-      '<div class="campo"><label for="cc">Código del cliente</label><input class="input" id="cc" inputmode="numeric" placeholder="Ej: 13173850" value="' + esc(n.codigoCliente) + '" autocomplete="off"><span id="cli-info" class="ayuda">Si lo escribes, buscamos el nombre del negocio automáticamente.</span></div>' +
+      '<div class="campo"><label for="dt">DT *</label><div class="prefijo"><span>DT</span><input class="input" id="dt" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="15" placeholder="Solo números" value="' + esc(soloDigitos(n.dt)) + '" autocomplete="off"></div><span class="error-campo" id="e-dt"></span></div>' +
+      '<div class="campo"><label for="cc">Código del cliente</label><input class="input" id="cc" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="15" placeholder="Ej: 13173850" value="' + esc(n.codigoCliente) + '" autocomplete="off"><span id="cli-info" class="ayuda">Si lo escribes, buscamos el nombre del negocio automáticamente.</span></div>' +
       '<div class="campo"><label for="nc">Nombre del cliente / negocio</label><input class="input" id="nc" maxlength="120" value="' + esc(n.nombreCliente) + '"></div>' +
       '<div class="campo"><span class="etq">Tipo de novedad *</span><div class="tipos">' +
       '<button type="button" class="tipo ENTREGA" data-tipo="ENTREGA"><span class="ico">🚚</span><b>De la entrega</b><small>Entregas incompletas, faltantes, averías…</small></button>' +
@@ -231,6 +262,7 @@
     // Autocompletar cliente
     var tCli;
     $('#cc', ctx).oninput = function (e) {
+      e.target.value = e.target.value.replace(/\D/g, '');
       clearTimeout(tCli); var v = e.target.value.trim(); var info = $('#cli-info', ctx);
       if (v.length < 4) { info.className = 'ayuda'; info.textContent = 'Si lo escribes, buscamos el nombre del negocio automáticamente.'; return; }
       tCli = setTimeout(function () {
@@ -242,7 +274,7 @@
         }).catch(function () { info.textContent = ''; });
       }, 450);
     };
-    $('#dt', ctx).oninput = function (e) { e.target.value = e.target.value.toUpperCase().replace(/\s/g, ''); $('#e-dt', ctx).textContent = ''; };
+    $('#dt', ctx).oninput = function (e) { e.target.value = e.target.value.replace(/\D/g, ''); $('#e-dt', ctx).textContent = ''; };
 
     // Dictado por voz
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, base = '';
@@ -265,9 +297,10 @@
     $('#fnov', ctx).onsubmit = function (e) {
       e.preventDefault();
       if (rec) rec.stop();
-      var datos = { dt: $('#dt', ctx).value.trim(), codigoCliente: $('#cc', ctx).value.trim(), nombreCliente: $('#nc', ctx).value.trim(),
+      var dig = soloDigitos($('#dt', ctx).value);
+      var datos = { dt: dig ? 'DT' + dig : '', codigoCliente: $('#cc', ctx).value.trim(), nombreCliente: $('#nc', ctx).value.trim(),
         tipo: f.tipo, motivo: f.motivo, descripcion: ta.value.trim() };
-      if (!datos.dt) { $('#e-dt', ctx).textContent = 'El DT es obligatorio.'; $('#dt', ctx).focus(); return; }
+      if (dig.length < 3) { $('#e-dt', ctx).textContent = dig ? 'El DT debe tener al menos 3 números.' : 'El DT es obligatorio.'; $('#dt', ctx).focus(); return; }
       if (!datos.tipo) return toast('Selecciona el tipo de novedad.', true);
       if (!datos.motivo) return toast('Selecciona el motivo.', true);
       if (datos.descripcion.length < 10) { toast('Describe la novedad con un poco más de detalle.', true); ta.focus(); return; }
@@ -428,7 +461,8 @@
   function inicioStaff() {
     var u = ST.user;
     var area = u.rol === 'ADMIN' ? 'Administrador · todas las novedades' : u.rol === 'SAC' ? 'Servicio al Cliente · novedades de entrega' : 'Cartera · novedades de cartera';
-    $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho" id="vista">' + cargando() + '</main>';
+    modoPortada(false);
+    $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho vista-in" id="vista">' + cargando('Cargando novedades…') + '</main>';
     bindSalir();
     refrescarStaff();
     clearInterval(ST.timer); ST.timer = setInterval(function () { if (!$modal.innerHTML) refrescarStaff(); }, 60000);
@@ -521,17 +555,36 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'novedades_sac_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
   }
 
-  /* ---------------- Arranque ---------------- */
+  /* ---------------- Arranque con pantalla de carga ---------------- */
   function arrancar() {
-    $app.innerHTML = '<section class="portada" style="justify-content:center"><img class="escudo" src="assets/escudo.webp" alt="">' + cargando() + '</section>';
-    api('catalogo').then(function (cat) {
-      ST.cat = cat;
-      if (leerSesion()) { if (ST.user.rol === 'COM') inicioCom(); else inicioStaff(); }
-      else portada();
-    }).catch(function (e) {
-      $app.innerHTML = '<section class="portada" style="justify-content:center"><img class="escudo" src="assets/escudo.webp" alt=""><div class="tarjeta" style="max-width:360px">' +
-        '<b>No pudimos conectar con el servidor.</b><p>' + esc(e.message) + '</p><button class="btn btn-oro btn-bloque" onclick="location.reload()">Reintentar</button></div></section>';
-    });
+    var cg = $('#cargador'), arco = $('#cgArco'), img = $('#cgImg'), pct = $('#cgPct'), txt = $('#cgTxt');
+    var p = 0, listo = false, fallo = null, ini = Date.now();
+    function pintar() {
+      arco.style.strokeDashoffset = 440 - 440 * p / 100;
+      img.style.filter = 'grayscale(' + (1 - p / 100) + ') brightness(' + (1.15 - p * .0015) + ')'; img.style.opacity = .35 + .65 * p / 100;
+      if (pct) pct.textContent = Math.round(p) + '%';
+    }
+    function terminar() {
+      if (fallo) { cg.classList.add('fuera'); return errorInicio(fallo); }
+      txt.innerHTML = '<span class="cg-saludo">¡' + FX.saludo() + '!</span>';
+      setTimeout(function () {
+        if (leerSesion()) { if (ST.user.rol === 'COM') inicioCom(); else inicioStaff(); } else portada();
+        cg.classList.add('fuera'); setTimeout(function () { cg.remove(); }, 600);
+      }, 550);
+    }
+    (function paso() {
+      p += (listo || fallo) ? (100 - p) * .2 + 1 : (90 - p) * .025;
+      if (p > 100) p = 100;
+      pintar();
+      if (p >= 100 && Date.now() - ini > 1100) return terminar();
+      requestAnimationFrame(paso);
+    })();
+    api('catalogo').then(function (cat) { ST.cat = cat; listo = true; }).catch(function (e) { fallo = e; });
+  }
+  function errorInicio(e) {
+    modoPortada(true);
+    $app.innerHTML = fondoLlano() + '<main class="lp-ui"><div class="lp-form"><h2>No pudimos conectar</h2><p>' + esc(e.message) + '</p>' +
+      '<button class="btn btn-oro btn-bloque" onclick="location.reload()">Reintentar</button></div></main>';
   }
   arrancar();
 })();
