@@ -7,7 +7,7 @@
   var E = NovCore.ESTADOS;
 
   var ST = {
-    cat: null, user: null, novs: [],
+    cat: null, user: null, token: null, novs: [],
     comTab: 'nueva', comFiltro: 'curso', comBuscar: '',
     unidadSel: null, comBuscarLista: '',
     stFiltro: 'pendientes', stUnidad: '', stTipo: '', stBuscar: '',
@@ -35,14 +35,28 @@
     $toast.appendChild(t); setTimeout(function () { t.remove(); }, 4200);
   }
   function cargando() { return '<div class="cargando"><div class="rueda"></div></div>'; }
-  function guardarSesion(r) { localStorage.setItem('nov_token', r.token); localStorage.setItem('nov_user', JSON.stringify(r.usuario)); ST.user = r.usuario; }
+  // Cada pestaña guarda su propia sesión (sessionStorage) y además la última en localStorage para reabrir la app.
+  function guardarSesion(r) {
+    ST.token = r.token; ST.user = r.usuario;
+    [sessionStorage, localStorage].forEach(function (s) { try { s.setItem('nov_token', r.token); s.setItem('nov_user', JSON.stringify(r.usuario)); } catch (e) {} });
+  }
+  function leerSesion() {
+    var fuentes = [sessionStorage, localStorage];
+    for (var i = 0; i < fuentes.length; i++) {
+      try { var t = fuentes[i].getItem('nov_token'), u = JSON.parse(fuentes[i].getItem('nov_user')); if (t && u) { ST.token = t; ST.user = u; return true; } } catch (e) {}
+    }
+    return false;
+  }
   function salir() {
-    localStorage.removeItem('nov_token'); localStorage.removeItem('nov_user');
-    ST.user = null; ST.novs = []; clearInterval(ST.timer); cerrarModal(); portada();
+    [sessionStorage, localStorage].forEach(function (s) { try { s.removeItem('nov_token'); s.removeItem('nov_user'); } catch (e) {} });
+    ST.user = null; ST.token = null; ST.novs = []; clearInterval(ST.timer); cerrarModal(); portada();
   }
   function api(accion, datos) {
+    datos = datos || {}; if (ST.token && !datos.token) datos.token = ST.token;
     return API.call(accion, datos).catch(function (e) {
-      if (e.code === 'SESION') { toast(e.message, true); salir(); }
+      if (e.code === 'SESION' || (e.code === 'PERMISO' && (accion === 'bandeja' || accion === 'misNovedades'))) {
+        toast(e.code === 'SESION' ? e.message : 'Tu sesión cambió en otra pestaña. Ingresa de nuevo.', true); salir();
+      }
       throw e;
     });
   }
@@ -512,8 +526,7 @@
     $app.innerHTML = '<section class="portada" style="justify-content:center"><img class="escudo" src="assets/escudo.webp" alt="">' + cargando() + '</section>';
     api('catalogo').then(function (cat) {
       ST.cat = cat;
-      try { ST.user = JSON.parse(localStorage.getItem('nov_user')); } catch (e) {}
-      if (ST.user && localStorage.getItem('nov_token')) { if (ST.user.rol === 'COM') inicioCom(); else inicioStaff(); }
+      if (leerSesion()) { if (ST.user.rol === 'COM') inicioCom(); else inicioStaff(); }
       else portada();
     }).catch(function (e) {
       $app.innerHTML = '<section class="portada" style="justify-content:center"><img class="escudo" src="assets/escudo.webp" alt=""><div class="tarjeta" style="max-width:360px">' +

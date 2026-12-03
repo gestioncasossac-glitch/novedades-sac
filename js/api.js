@@ -81,7 +81,6 @@ var API = (function () {
 
   function call(action, payload) {
     var req = payload || {}; req.action = action;
-    var tok = localStorage.getItem('nov_token'); if (tok && !req.token) req.token = tok;
     if (DEMO) {
       return new Promise(function (ok) { setTimeout(function () { ok(NovCore.create(storeDemo()).handle(req)); }, 180); }).then(desempacar);
     }
