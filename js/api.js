@@ -4,7 +4,7 @@ var API = (function () {
   var DEMO = !URL_API;
 
   /* ---------- Modo demo: datos ficticios en este navegador ---------- */
-  var KEY = 'novsac_demo_v1';
+  var KEY = 'novsac_demo_v2';
   function semilla() {
     var ahora = Date.now(), h = 36e5;
     function f(horas) { return new Date(ahora - horas * h).toISOString(); }
@@ -16,7 +16,7 @@ var API = (function () {
       });
     });
     var base = { unidad: 'Metro Centro', comCodigo: 'COMDEMO21', comZona: 'Zona demo Metro Centro 1', comNombre: '', responsable: '',
-      fechaToma: '', respuesta: '', fechaRespuesta: '', estrellas: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI' };
+      fechaToma: '', respuesta: '', fechaRespuesta: '', resuelta: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI' };
     function nov(o) { var r = {}; for (var k in base) r[k] = base[k]; for (var j in o) r[j] = o[j]; return r; }
     return {
       COMs: coms,
@@ -33,7 +33,7 @@ var API = (function () {
       Novedades: [
         nov({ id: 'NOV-000001', fechaRegistro: f(70), dt: 'DT-48211', codigoCliente: '10000001', nombreCliente: 'Tienda El Llanero', tipo: 'ENTREGA', motivo: 'Faltante de producto',
           descripcion: 'Faltaron 2 canastas de Águila 330 ml. El cliente firmó el remisorio con la observación.', estado: 'Cerrada', responsable: 'Servicio al Cliente',
-          fechaToma: f(68), respuesta: 'Se programó la reposición de las 2 canastas para la ruta del día siguiente.', fechaRespuesta: f(64), estrellas: '5', comentarioCalif: '¡Muy rápido!', fechaCalif: f(60) }),
+          fechaToma: f(68), respuesta: 'Se programó la reposición de las 2 canastas para la ruta del día siguiente.', fechaRespuesta: f(64), resuelta: 'SI', comentarioCalif: '¡Muy rápido!', fechaCalif: f(60) }),
         nov({ id: 'NOV-000002', fechaRegistro: f(26), dt: 'DT-48377', codigoCliente: '10000001', nombreCliente: 'Tienda El Llanero', tipo: 'CARTERA', motivo: 'Cobro de envase',
           descripcion: 'Al cliente le aparece un cobro de envase que ya había devuelto en la entrega anterior.', estado: 'Respondida', responsable: 'Cartera',
           fechaToma: f(20), respuesta: 'Se validó la devolución del envase y se anuló el cobro. El saldo queda en cero.', fechaRespuesta: f(5), leidoCom: '' }),
@@ -46,7 +46,7 @@ var API = (function () {
         { fecha: f(70), id: 'NOV-000001', actor: 'COMDEMO21', accion: 'Registrada', detalle: 'De la entrega · Faltante de producto' },
         { fecha: f(68), id: 'NOV-000001', actor: 'Servicio al Cliente (SAC)', accion: 'En revisión', detalle: '' },
         { fecha: f(64), id: 'NOV-000001', actor: 'Servicio al Cliente (SAC)', accion: 'Respondida', detalle: '' },
-        { fecha: f(60), id: 'NOV-000001', actor: 'COMDEMO21', accion: 'Calificada y cerrada', detalle: '5 ★ · ¡Muy rápido!' },
+        { fecha: f(60), id: 'NOV-000001', actor: 'COMDEMO21', accion: 'Cerrada · Resuelta', detalle: '¡Muy rápido!' },
         { fecha: f(26), id: 'NOV-000002', actor: 'COMDEMO21', accion: 'Registrada', detalle: 'De cartera · Cobro de envase' },
         { fecha: f(5), id: 'NOV-000002', actor: 'Cartera (CARTERA)', accion: 'Respondida', detalle: '' },
         { fecha: f(6), id: 'NOV-000003', actor: 'COMDEMO21', accion: 'Registrada', detalle: 'De la entrega · Entrega incompleta' },

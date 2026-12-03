@@ -19,7 +19,7 @@ var NovCore = (function () {
   var COLS = {
     Novedades: ['id', 'fechaRegistro', 'unidad', 'comCodigo', 'comZona', 'comNombre', 'dt', 'codigoCliente', 'nombreCliente',
       'tipo', 'motivo', 'descripcion', 'estado', 'responsable', 'fechaToma', 'respuesta', 'fechaRespuesta',
-      'estrellas', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom'],
+      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom'],
     Historial: ['fecha', 'id', 'actor', 'accion', 'detalle'],
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
@@ -58,7 +58,7 @@ var NovCore = (function () {
       o.tipoNombre = TIPOS[n.tipo] || n.tipo;
       o.editableHasta = editableHasta(n);
       o.puedeEditar = puedeEditar(n);
-      o.estrellas = n.estrellas ? Number(n.estrellas) : null;
+      var rs = s(n.resuelta).toUpperCase(); o.resuelta = rs === 'SI' ? true : rs === 'NO' ? false : null;
       o.ediciones = Number(n.ediciones || 0);
       o.editada = s(n.editada) === 'SI';
       o.leidoCom = s(n.leidoCom) === 'SI';
@@ -139,7 +139,7 @@ var NovCore = (function () {
         id: siguienteId(), fechaRegistro: iso(), unidad: u.unidad, comCodigo: u.codigo, comZona: u.zona, comNombre: u.nombre,
         dt: d.dt, codigoCliente: d.codigoCliente, nombreCliente: d.nombreCliente, tipo: d.tipo, motivo: d.motivo,
         descripcion: d.descripcion, estado: E.REG, responsable: '', fechaToma: '', respuesta: '', fechaRespuesta: '',
-        estrellas: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI'
+        resuelta: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI'
       };
       S.append('Novedades', n);
       log(n.id, nombreActor(u), 'Registrada', TIPOS[n.tipo] + ' · ' + n.motivo + (abiertas.length ? ' · registrada pese a duplicado' : ''));
@@ -179,16 +179,18 @@ var NovCore = (function () {
       return true;
     };
 
+    // El COM confirma si su novedad quedó resuelta (Sí / No). Con cualquiera de las dos se cierra.
     A.calificar = function (req) {
       var u = sesion(req, ['COM']);
       var n = getNov(req.id);
-      if (s(n.comCodigo) !== u.codigo) throw err('Solo puedes calificar tus novedades.', 'PERMISO');
-      if (n.estado !== E.RES) throw err('Solo se pueden calificar novedades respondidas.');
-      var st = Number(req.estrellas);
-      if (!(st >= 1 && st <= 5) || Math.round(st) !== st) throw err('La calificación debe ser de 1 a 5 estrellas.', 'VALIDACION');
-      var patch = { estrellas: String(st), comentarioCalif: s(req.comentario).slice(0, 500), fechaCalif: iso(), estado: E.CER, leidoCom: 'SI' };
+      if (s(n.comCodigo) !== u.codigo) throw err('Solo puedes cerrar tus novedades.', 'PERMISO');
+      if (n.estado !== E.RES) throw err('Solo se pueden cerrar novedades respondidas.');
+      if (req.resuelta !== true && req.resuelta !== false) throw err('Indica si tu novedad quedó resuelta.', 'VALIDACION');
+      var com = s(req.comentario).slice(0, 500);
+      if (!req.resuelta && com.length < 5) throw err('Cuéntanos qué faltó para resolver tu novedad.', 'VALIDACION');
+      var patch = { resuelta: req.resuelta ? 'SI' : 'NO', comentarioCalif: com, fechaCalif: iso(), estado: E.CER, leidoCom: 'SI' };
       S.update('Novedades', 'id', n.id, patch);
-      log(n.id, nombreActor(u), 'Calificada y cerrada', st + ' ★' + (patch.comentarioCalif ? ' · ' + patch.comentarioCalif : ''));
+      log(n.id, nombreActor(u), req.resuelta ? 'Cerrada · Resuelta' : 'Cerrada · No resuelta', com);
       for (var k in patch) n[k] = patch[k];
       return decorar(n);
     };
@@ -279,10 +281,18 @@ function SheetStore_() {
     var sh = hoja_(nombre);
     var vals = sh.getDataRange().getDisplayValues();
     var head = vals[0].map(function (h) { return String(h).trim(); });
+    // Migración automática: si el código usa una columna que la hoja no tiene, se agrega al final
+    var faltan = (NovCore.COLS[nombre] || []).filter(function (h) { return head.indexOf(h) < 0; });
+    if (faltan.length) {
+      var c0 = head.length + 1;
+      sh.getRange(1, c0, 1, faltan.length).setValues([faltan]).setFontWeight('bold');
+      sh.getRange(1, c0, sh.getMaxRows(), faltan.length).setNumberFormat(TEXTO);
+      head = head.concat(faltan);
+    }
     var rows = [];
     for (var i = 1; i < vals.length; i++) {
       var o = {}; var vacia = true;
-      for (var j = 0; j < head.length; j++) { if (head[j]) { o[head[j]] = vals[i][j]; if (vals[i][j] !== '') vacia = false; } }
+      for (var j = 0; j < head.length; j++) { if (head[j]) { var v = vals[i][j] === undefined ? '' : vals[i][j]; o[head[j]] = v; if (v !== '') vacia = false; } }
       if (!vacia) { o.__row = i + 1; rows.push(o); }
     }
     cache[nombre] = { sh: sh, head: head, rows: rows };
@@ -292,6 +302,18 @@ function SheetStore_() {
   return {
     all: function (t) { return tabla(t).rows.map(limpio); },
     find: function (t, campo, valor) {
+      // Clientes tiene miles de filas: se busca directo en la columna, sin leer toda la hoja
+      if (t === 'Clientes' && !cache[t]) {
+        var sh = hoja_(t), last = sh.getLastRow(), nc = sh.getLastColumn();
+        if (last < 2 || !String(valor)) return null;
+        var head = sh.getRange(1, 1, 1, nc).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+        var c = head.indexOf(campo); if (c < 0) return null;
+        var cell = sh.getRange(2, c + 1, last - 1, 1).createTextFinder(String(valor)).matchEntireCell(true).findNext();
+        if (!cell) return null;
+        var fila = sh.getRange(cell.getRow(), 1, 1, nc).getDisplayValues()[0], o = {};
+        head.forEach(function (h, j) { if (h) o[h] = fila[j]; });
+        return o;
+      }
       var T = tabla(t);
       for (var i = 0; i < T.rows.length; i++) if (String(T.rows[i][campo]).trim() === String(valor)) return limpio(T.rows[i]);
       return null;

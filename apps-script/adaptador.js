@@ -1,0 +1,116 @@
+/* ===================== ADAPTADOR GOOGLE SHEETS ===================== */
+/* Pega TODO este archivo (Code.gs) en Extensiones → Apps Script de la hoja. */
+
+var TEXTO = '@'; // formato texto plano para que Sheets no convierta fechas ni códigos
+
+function hoja_(nombre) {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    sh.getRange(1, 1, 1, NovCore.COLS[nombre].length).setValues([NovCore.COLS[nombre]]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange('A:Z').setNumberFormat(TEXTO);
+  }
+  return sh;
+}
+
+function SheetStore_() {
+  var cache = {};
+  function tabla(nombre) {
+    if (cache[nombre]) return cache[nombre];
+    var sh = hoja_(nombre);
+    var vals = sh.getDataRange().getDisplayValues();
+    var head = vals[0].map(function (h) { return String(h).trim(); });
+    // Migración automática: si el código usa una columna que la hoja no tiene, se agrega al final
+    var faltan = (NovCore.COLS[nombre] || []).filter(function (h) { return head.indexOf(h) < 0; });
+    if (faltan.length) {
+      var c0 = head.length + 1;
+      sh.getRange(1, c0, 1, faltan.length).setValues([faltan]).setFontWeight('bold');
+      sh.getRange(1, c0, sh.getMaxRows(), faltan.length).setNumberFormat(TEXTO);
+      head = head.concat(faltan);
+    }
+    var rows = [];
+    for (var i = 1; i < vals.length; i++) {
+      var o = {}; var vacia = true;
+      for (var j = 0; j < head.length; j++) { if (head[j]) { var v = vals[i][j] === undefined ? '' : vals[i][j]; o[head[j]] = v; if (v !== '') vacia = false; } }
+      if (!vacia) { o.__row = i + 1; rows.push(o); }
+    }
+    cache[nombre] = { sh: sh, head: head, rows: rows };
+    return cache[nombre];
+  }
+  function limpio(o) { var r = {}; for (var k in o) if (k !== '__row') r[k] = o[k]; return r; }
+  return {
+    all: function (t) { return tabla(t).rows.map(limpio); },
+    find: function (t, campo, valor) {
+      // Clientes tiene miles de filas: se busca directo en la columna, sin leer toda la hoja
+      if (t === 'Clientes' && !cache[t]) {
+        var sh = hoja_(t), last = sh.getLastRow(), nc = sh.getLastColumn();
+        if (last < 2 || !String(valor)) return null;
+        var head = sh.getRange(1, 1, 1, nc).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+        var c = head.indexOf(campo); if (c < 0) return null;
+        var cell = sh.getRange(2, c + 1, last - 1, 1).createTextFinder(String(valor)).matchEntireCell(true).findNext();
+        if (!cell) return null;
+        var fila = sh.getRange(cell.getRow(), 1, 1, nc).getDisplayValues()[0], o = {};
+        head.forEach(function (h, j) { if (h) o[h] = fila[j]; });
+        return o;
+      }
+      var T = tabla(t);
+      for (var i = 0; i < T.rows.length; i++) if (String(T.rows[i][campo]).trim() === String(valor)) return limpio(T.rows[i]);
+      return null;
+    },
+    append: function (t, obj) {
+      var T = tabla(t);
+      var fila = T.head.map(function (h) { return obj[h] === undefined ? '' : String(obj[h]); });
+      var r = T.sh.getLastRow() + 1;
+      T.sh.getRange(r, 1, 1, fila.length).setNumberFormat(TEXTO).setValues([fila]);
+      var o = {}; for (var k in obj) o[k] = String(obj[k]); o.__row = r; T.rows.push(o);
+    },
+    update: function (t, campo, valor, patch) {
+      var T = tabla(t);
+      for (var i = 0; i < T.rows.length; i++) {
+        if (String(T.rows[i][campo]).trim() === String(valor)) {
+          for (var k in patch) {
+            var c = T.head.indexOf(k);
+            if (c >= 0) { T.sh.getRange(T.rows[i].__row, c + 1).setNumberFormat(TEXTO).setValue(String(patch[k])); T.rows[i][k] = String(patch[k]); }
+          }
+          return;
+        }
+      }
+      throw new Error('Registro no encontrado: ' + valor);
+    },
+    now: function () { return new Date(); },
+    hash: function (txt) {
+      var sal = PropertiesService.getScriptProperties().getProperty('SAL');
+      if (!sal) { sal = Utilities.getUuid(); PropertiesService.getScriptProperties().setProperty('SAL', sal); }
+      return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + '|' + txt, Utilities.Charset.UTF_8)
+        .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+    },
+    newToken: function () { return Utilities.getUuid() + Utilities.getUuid(); },
+    sessGet: function (t) { var v = CacheService.getScriptCache().get('s_' + t); return v ? JSON.parse(v) : null; },
+    sessPut: function (t, u) { CacheService.getScriptCache().put('s_' + t, JSON.stringify(u), 21600); }, // 6 horas
+    withLock: function (fn) {
+      var lock = LockService.getScriptLock();
+      lock.waitLock(20000);
+      try { return fn(); } finally { lock.releaseLock(); }
+    }
+  };
+}
+
+function doPost(e) {
+  var req = {};
+  try { req = JSON.parse(e.postData.contents); } catch (x) {}
+  var res = NovCore.create(SheetStore_()).handle(req);
+  return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, app: 'Novedades SAC · Gerencia Llanos' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Ejecuta esta función UNA vez desde el editor: crea las hojas que falten y pide los permisos. */
+function configurar() {
+  Object.keys(NovCore.COLS).forEach(function (n) { hoja_(n).getRange('A:Z').setNumberFormat(TEXTO); });
+  SpreadsheetApp.getActive().toast('Hojas listas. Ahora: Implementar → Nueva implementación → Aplicación web.', 'Novedades SAC', 10);
+}

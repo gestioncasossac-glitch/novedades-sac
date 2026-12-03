@@ -383,3 +383,16 @@ body.es-noche .lp-rayos { opacity: .05; }
 .cargador.overlay::after { display: none; }
 .cargador.overlay .cg { width: 130px; height: 130px; }
 .cargador.overlay .cg img { width: 82px; }
+
+/* Cierre: ¿Resolvimos tu novedad? */
+.sino { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sino button { padding: 16px 10px; border-radius: 16px; border: 3px solid var(--linea); background: #fff; font-weight: 800; font-size: 18px; color: var(--azul-noche); transition: .15s; }
+.sino button.si.activo { border-color: #22A04B; background: #E9F9EF; color: #17703A; }
+.sino button.no.activo { border-color: var(--rojo); background: #FEF0F0; color: #B42318; }
+.res { display: inline-block; font-weight: 800; font-size: 12px; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.res.si { background: #DCF5E3; color: #1B7A35; }
+.res.no { background: #FDE2E2; color: #B42318; }
+.tarjeta.cierre { text-align: center; border: 2px solid transparent; }
+.tarjeta.cierre.si { border-color: #A7E3B8; }
+.tarjeta.cierre.no { border-color: #F5B5B5; }
+.cierre-res { font-size: 20px; font-weight: 800; margin-top: 4px; color: var(--azul-noche); }

@@ -29,7 +29,7 @@
   }
   function hace(iso) { return iso ? 'hace ' + horas((Date.now() - new Date(iso)) / 36e5) : ''; }
   function pill(e) { return '<span class="estado ' + esc(String(e).replace(/\s/g, '-')) + '">' + esc(e) + '</span>'; }
-  function estrellasTxt(n) { return '★★★★★'.slice(0, n) + '<span style="color:#CBD5E1">' + '★★★★★'.slice(n) + '</span>'; }
+  function marcaResuelta(n) { return n.resuelta === true ? '<span class="res si">✅ Resuelta</span>' : n.resuelta === false ? '<span class="res no">❌ No resuelta</span>' : ''; }
   function toast(msg, error) {
     var t = document.createElement('div'); t.className = 'toast' + (error ? ' error' : ''); t.textContent = msg;
     $toast.appendChild(t); setTimeout(function () { t.remove(); }, 4200);
@@ -404,11 +404,11 @@
       '<div><span class="dt">' + esc(n.dt) + '</span> · ' + esc(n.nombreCliente || 'Sin cliente') + '</div>' +
       '<div class="desc">' + esc(n.descripcion) + '</div>' +
       '<div class="meta"><span>' + (n.tipo === 'ENTREGA' ? '🚚' : '💰') + ' ' + esc(n.motivo) + '</span><span>🕒 ' + fecha(n.fechaRegistro) + '</span>' +
-      (n.editada ? '<span class="marca-editada">Editada</span>' : '') + (n.estrellas ? '<span class="estrellas-fijas">' + estrellasTxt(n.estrellas) + '</span>' : '') + '</div></button>';
+      (n.editada ? '<span class="marca-editada">Editada</span>' : '') + marcaResuelta(n) + '</div></button>';
   }
 
   function lineaTiempo(n) {
-    var pasos = [['📝', 'Registrada', n.fechaRegistro], ['🔍', 'En revisión', n.fechaToma], ['💬', 'Respondida', n.fechaRespuesta], ['⭐', 'Cerrada', n.fechaCalif]];
+    var pasos = [['📝', 'Registrada', n.fechaRegistro], ['🔍', 'En revisión', n.fechaToma], ['💬', 'Respondida', n.fechaRespuesta], ['✅', 'Cerrada', n.fechaCalif]];
     return '<div class="linea-tiempo">' + pasos.map(function (p) {
       return '<div class="paso' + (p[2] ? ' hecho' : '') + '"><div class="bola">' + p[0] + '</div>' + p[1] + '<small>' + (p[2] ? fecha(p[2]) : '') + '</small></div>';
     }).join('') + '</div>';
@@ -432,9 +432,11 @@
       '<div class="ayuda" style="margin-top:8px;font-size:12.5px;color:var(--gris)">' + fecha(n.fechaRespuesta) + ' · tiempo de respuesta: <b>' + horas(n.hRespuesta) + '</b></div></div>';
   }
   function bloqueCalif(n) {
-    if (!n.estrellas) return '';
-    return '<div class="tarjeta" style="text-align:center"><div class="etq">Calificación del COM</div><div class="estrellas-fijas" style="font-size:28px">' + estrellasTxt(n.estrellas) + '</div>' +
-      (n.comentarioCalif ? '<div class="texto-largo" style="margin-top:6px">“' + esc(n.comentarioCalif) + '”</div>' : '') + '</div>';
+    if (n.resuelta === null) return '';
+    return '<div class="tarjeta cierre ' + (n.resuelta ? 'si' : 'no') + '"><div class="etq">¿Se resolvió la novedad? (respuesta del COM)</div>' +
+      '<div class="cierre-res">' + (n.resuelta ? '✅ Sí, quedó resuelta' : '❌ No quedó resuelta') + '</div>' +
+      (n.comentarioCalif ? '<div class="texto-largo" style="margin-top:6px">“' + esc(n.comentarioCalif) + '”</div>' : '') +
+      '<div class="ayuda" style="margin-top:6px;font-size:12px;color:var(--gris)">' + fecha(n.fechaCalif) + '</div></div>';
   }
   function bloqueHistorial() { return '<details class="tarjeta" id="hist"><summary class="etq" style="cursor:pointer">🕓 Historial de cambios</summary><div class="historial" style="margin-top:12px">' + cargando() + '</div></details>'; }
   function cargarHistorial(c, id) {
@@ -455,23 +457,32 @@
     var califica = n.estado === E.RES;
     abrirModal('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
       '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueRespuesta(n) +
-      (califica ? '<div class="tarjeta" style="text-align:center"><div class="etq" style="margin-bottom:8px">¿Cómo calificas esta respuesta?</div>' +
-        '<div class="estrellas" id="est">' + [1, 2, 3, 4, 5].map(function (i) { return '<button data-e="' + i + '" aria-label="' + i + ' estrellas">★</button>'; }).join('') + '</div>' +
-        '<textarea class="input" id="ccal" placeholder="Comentario (opcional)" style="min-height:70px;margin:12px 0"></textarea>' +
-        '<button class="btn btn-oro btn-bloque" id="bcal" disabled>Calificar y cerrar</button></div>' : '') +
+      (califica ? '<div class="tarjeta" style="text-align:center"><div class="etq" style="margin-bottom:10px;font-size:16px">¿Resolvimos tu novedad?</div>' +
+        '<div class="sino"><button data-r="si" class="si">✅ Sí</button><button data-r="no" class="no">❌ No</button></div>' +
+        '<textarea class="input oculto" id="ccal" placeholder="Comentario (opcional)" style="min-height:80px;margin:12px 0 0"></textarea>' +
+        '<button class="btn btn-oro btn-bloque oculto" id="bcal" style="margin-top:12px">Enviar y cerrar novedad</button></div>' : '') +
       bloqueCalif(n) + bloqueDatos(n, false) +
       (n.puedeEditar ? '<button class="btn btn-linea btn-bloque" id="bedit">✏️ Editar (disponible hasta ' + fecha(n.editableHasta) + ')</button>' : '') +
       bloqueHistorial(),
       function (c) {
         cargarHistorial(c, n.id);
         if (califica) {
-          var val = 0;
-          $$('[data-e]', c).forEach(function (b) { b.onclick = function () { val = +b.dataset.e; $$('[data-e]', c).forEach(function (x) { x.classList.toggle('on', +x.dataset.e <= val); }); $('#bcal', c).disabled = false; }; });
-          $('#bcal', c).onclick = function () {
-            this.disabled = true;
-            apiCarga('calificar', { id: n.id, estrellas: val, comentario: $('#ccal', c).value }, 'Enviando calificación…').then(function (r) {
-              reemplazar(r); pintarBadge(); toast('¡Gracias por calificar! La novedad quedó cerrada.'); detalleCom(r.id); pintarListaNovs();
-            }).catch(function (e) { toast(e.message, true); $('#bcal', c).disabled = false; });
+          var val = null, ta = $('#ccal', c), bt = $('#bcal', c);
+          $$('[data-r]', c).forEach(function (b) {
+            b.onclick = function () {
+              val = b.dataset.r === 'si';
+              $$('[data-r]', c).forEach(function (x) { x.classList.toggle('activo', x === b); });
+              ta.classList.remove('oculto'); bt.classList.remove('oculto');
+              ta.placeholder = val ? 'Comentario (opcional)' : 'Cuéntanos qué faltó para resolverla *';
+              if (!val) ta.focus();
+            };
+          });
+          bt.onclick = function () {
+            if (!val && ta.value.trim().length < 5) { toast('Cuéntanos qué faltó para resolver tu novedad.', true); ta.focus(); return; }
+            bt.disabled = true;
+            apiCarga('calificar', { id: n.id, resuelta: val, comentario: ta.value }, 'Cerrando novedad…').then(function (r) {
+              reemplazar(r); pintarBadge(); toast(val ? '¡Qué bien! La novedad quedó cerrada como resuelta.' : 'Gracias. Quedó registrado que no se resolvió.'); detalleCom(r.id); pintarListaNovs();
+            }).catch(function (e) { toast(e.message, true); bt.disabled = false; });
           };
         }
         if (n.puedeEditar) $('#bedit', c).onclick = function () { editarCom(n); };
@@ -517,7 +528,8 @@
     var pend = all.filter(GRUPOS_ST.pendientes.f);
     var masVieja = pend.reduce(function (m, n) { return !m || n.fechaRegistro < m ? n.fechaRegistro : m; }, null);
     var tResp = promedio(all.filter(function (n) { return n.hRespuesta != null; }).map(function (n) { return n.hRespuesta; }));
-    var cal = promedio(all.filter(function (n) { return n.estrellas; }).map(function (n) { return n.estrellas; }));
+    var cerr = all.filter(function (n) { return n.resuelta !== null; }), res = cerr.filter(function (n) { return n.resuelta; }).length;
+    var pctRes = cerr.length ? Math.round(res * 100 / cerr.length) : null;
     var q = ST.stBuscar.toLowerCase();
     var lista = all.filter(GRUPOS_ST[ST.stFiltro].f).filter(function (n) {
       return (!ST.stUnidad || n.unidad === ST.stUnidad) && (!ST.stTipo || n.tipo === ST.stTipo) &&
@@ -528,7 +540,7 @@
       '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
       '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
       '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro</span></div>' +
-      '<div class="kpi"><small>Calificación prom.</small><b>' + (cal ? cal.toFixed(1) + ' ★' : '—') + '</b><span>' + all.filter(function (n) { return n.estrellas; }).length + ' calificadas</span></div>' +
+      '<div class="kpi' + (pctRes !== null && pctRes < 80 ? ' alerta' : '') + '"><small>% Resueltas</small><b>' + (pctRes === null ? '—' : pctRes + '%') + '</b><span>' + res + ' de ' + cerr.length + ' cerradas por el COM</span></div>' +
       '<div class="kpi"><small>Total</small><b>' + all.length + '</b><span>novedades registradas</span></div></div>' +
       '<div class="segmento">' + Object.keys(GRUPOS_ST).map(function (k) {
         return '<button data-g="' + k + '" class="' + (ST.stFiltro === k ? 'activo' : '') + '">' + GRUPOS_ST[k].t + '<span class="n">' + all.filter(GRUPOS_ST[k].f).length + '</span></button>';
@@ -555,7 +567,7 @@
       '<td><b style="color:var(--azul)">' + esc(n.dt) + '</b><div class="sub">' + esc(n.nombreCliente || '—') + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
-      '<td>' + pill(n.estado) + (n.estrellas ? '<div class="estrellas-fijas" style="font-size:13px">' + estrellasTxt(n.estrellas) + '</div>' : '') + '</td>' +
+      '<td>' + pill(n.estado) + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
       '<td class="' + (t > 24 ? 'tiempo-alto' : '') + '">' + horas(t) + '<div class="sub">' + (abierta ? 'abierta' : 'respuesta') + '</div></td></tr>';
   }
   function detalleStaff(id) {
