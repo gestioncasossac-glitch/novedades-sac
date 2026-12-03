@@ -535,13 +535,14 @@
       return (!ST.stUnidad || n.unidad === ST.stUnidad) && (!ST.stTipo || n.tipo === ST.stTipo) &&
         (!q || (n.id + ' ' + n.dt + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.comCodigo + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0);
     });
-    v.innerHTML =
+    // Los indicadores (análisis) solo los ve el Administrador
+    v.innerHTML = (!admin ? '' :
       '<div class="kpis">' +
       '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
       '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
       '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro</span></div>' +
       '<div class="kpi' + (pctRes !== null && pctRes < 80 ? ' alerta' : '') + '"><small>% Resueltas</small><b>' + (pctRes === null ? '—' : pctRes + '%') + '</b><span>' + res + ' de ' + cerr.length + ' cerradas por el COM</span></div>' +
-      '<div class="kpi"><small>Total</small><b>' + all.length + '</b><span>novedades registradas</span></div></div>' +
+      '<div class="kpi"><small>Total</small><b>' + all.length + '</b><span>novedades registradas</span></div></div>') +
       '<div class="segmento">' + Object.keys(GRUPOS_ST).map(function (k) {
         return '<button data-g="' + k + '" class="' + (ST.stFiltro === k ? 'activo' : '') + '">' + GRUPOS_ST[k].t + '<span class="n">' + all.filter(GRUPOS_ST[k].f).length + '</span></button>';
       }).join('') + '</div>' +
