@@ -525,7 +525,10 @@
   function promedio(arr) { return arr.length ? arr.reduce(function (a, b) { return a + b; }, 0) / arr.length : null; }
   function pintarStaff() {
     var v = $('#vista'); if (!v) return;
-    var all = ST.novs, admin = ST.user.rol === 'ADMIN';
+    var admin = ST.user.rol === 'ADMIN';
+    // Las tarjetas y los contadores se recalculan según los filtros de unidad y tipo
+    var all = ST.novs.filter(function (n) { return (!ST.stUnidad || n.unidad === ST.stUnidad) && (!ST.stTipo || n.tipo === ST.stTipo); });
+    var filtroTxt = [ST.stUnidad || 'Todas las unidades', ST.stTipo ? (ST.stTipo === 'ENTREGA' ? 'De la entrega' : 'De cartera') : 'Todos los tipos'].join(' · ');
     var pend = all.filter(GRUPOS_ST.pendientes.f);
     var masVieja = pend.reduce(function (m, n) { return !m || n.fechaRegistro < m ? n.fechaRegistro : m; }, null);
     var tResp = promedio(all.filter(function (n) { return n.hRespuesta != null; }).map(function (n) { return n.hRespuesta; }));
@@ -533,12 +536,11 @@
     var pctRes = cerr.length ? Math.round(res * 100 / cerr.length) : null;
     var q = ST.stBuscar.toLowerCase();
     var lista = all.filter(GRUPOS_ST[ST.stFiltro].f).filter(function (n) {
-      return (!ST.stUnidad || n.unidad === ST.stUnidad) && (!ST.stTipo || n.tipo === ST.stTipo) &&
-        (!q || (n.id + ' ' + n.dt + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.comCodigo + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0);
+      return (!q || (n.id + ' ' + n.dt + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.comCodigo + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0);
     });
     // Los indicadores (análisis) solo los ve el Administrador
     v.innerHTML = (!admin ? '' :
-      '<div class="kpis">' +
+      '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
       '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
       '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
       '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro</span></div>' +

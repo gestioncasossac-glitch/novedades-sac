@@ -402,3 +402,8 @@ body.es-noche .lp-rayos { opacity: .05; }
 .btn-rojo-linea { background: #fff; color: var(--rojo); border: 2px solid #FCA5A5; }
 .btn-rojo-linea:hover { background: #FEF2F2; }
 .tag-prueba { display: inline-block; vertical-align: middle; font-size: 10px; font-weight: 800; letter-spacing: .8px; padding: 2px 7px; border-radius: 6px; background: #EDE9FE; color: #6D28D9; margin-left: 4px; }
+
+.kpis-cab { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gris); font-weight: 700; margin: 0 0 10px; }
+.kpis-cab .marca { width: 6px; height: 18px; border-radius: 3px; background: var(--soga); }
+.kpis-cab b { color: var(--azul-noche); }
+.kpis .kpi { animation: lp-entra .35s ease-out both; }
