@@ -70,6 +70,7 @@ var API = (function () {
       find: function (t, c, v) { var r = (D[t] || []).filter(function (x) { return String(x[c]).trim() === String(v); })[0]; return copia(r); },
       append: function (t, o) { (D[t] = D[t] || []).push(copia(o)); guardar(D); },
       update: function (t, c, v, p) { var r = (D[t] || []).filter(function (x) { return String(x[c]).trim() === String(v); })[0]; if (!r) throw new Error('No encontrado'); for (var k in p) r[k] = String(p[k]); guardar(D); },
+      removeWhere: function (t, fn) { var antes = (D[t] || []).length; D[t] = (D[t] || []).filter(function (x) { return !fn(copia(x)); }); guardar(D); return antes - D[t].length; },
       now: function () { return new Date(); },
       hash: function (t) { return fnv('demo|' + t); },
       newToken: function () { return Math.random().toString(36).slice(2) + Date.now().toString(36); },

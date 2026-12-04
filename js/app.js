@@ -29,6 +29,7 @@
   }
   function hace(iso) { return iso ? 'hace ' + horas((Date.now() - new Date(iso)) / 36e5) : ''; }
   function pill(e) { return '<span class="estado ' + esc(String(e).replace(/\s/g, '-')) + '">' + esc(e) + '</span>'; }
+  function tagPrueba(n) { return n.prueba ? ' <span class="tag-prueba">PRUEBA</span>' : ''; }
   function marcaResuelta(n) { return n.resuelta === true ? '<span class="res si">✅ Resuelta</span>' : n.resuelta === false ? '<span class="res no">❌ No resuelta</span>' : ''; }
   function toast(msg, error) {
     var t = document.createElement('div'); t.className = 'toast' + (error ? ' error' : ''); t.textContent = msg;
@@ -400,7 +401,7 @@
     var nuevo = n.estado === E.RES && !n.leidoCom;
     return '<button class="nov ' + esc(n.tipo) + '" data-nov="' + esc(n.id) + '">' +
       (nuevo ? '<span class="nuevo punto-nuevo">Respuesta nueva</span>' : '') +
-      '<div class="arriba"><span class="id">' + esc(n.id) + '</span>' + (nuevo ? '' : pill(n.estado)) + '</div>' +
+      '<div class="arriba"><span class="id">' + esc(n.id) + tagPrueba(n) + '</span>' + (nuevo ? '' : pill(n.estado)) + '</div>' +
       '<div><span class="dt">' + esc(n.dt) + '</span> · ' + esc(n.nombreCliente || 'Sin cliente') + '</div>' +
       '<div class="desc">' + esc(n.descripcion) + '</div>' +
       '<div class="meta"><span>' + (n.tipo === 'ENTREGA' ? '🚚' : '💰') + ' ' + esc(n.motivo) + '</span><span>🕒 ' + fecha(n.fechaRegistro) + '</span>' +
@@ -550,21 +551,38 @@
       '<select class="input" id="fu"><option value="">Todas las unidades</option>' + ST.cat.unidades.map(function (u) { return '<option' + (u === ST.stUnidad ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') + '</select>' +
       (admin ? '<select class="input" id="ft"><option value="">Todos los tipos</option><option value="ENTREGA"' + (ST.stTipo === 'ENTREGA' ? ' selected' : '') + '>De la entrega</option><option value="CARTERA"' + (ST.stTipo === 'CARTERA' ? ' selected' : '') + '>De cartera</option></select>' : '') +
       '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>' +
-      (admin ? '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' : '') + '</div>' +
+      (admin ? '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
+        (all.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '<button class="btn btn-linea btn-chico" id="bcp">🧪 Cargar datos de prueba</button>') : '') + '</div>' +
       (lista.length ? '<div class="tabla-wrap"><table><thead><tr><th>Novedad</th><th>DT / Cliente</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
         lista.map(filaStaff).join('') + '</tbody></table></div>' :
         '<div class="vacio tarjeta"><img src="assets/chigui.webp" alt=""><b>¡Todo al día!</b>No hay novedades en esta sección.</div>');
     $$('[data-g]').forEach(function (b) { b.onclick = function () { ST.stFiltro = b.dataset.g; pintarStaff(); }; });
     $('#bst').oninput = function (e) { ST.stBuscar = e.target.value; var p = e.target.selectionStart; pintarStaff(); var nb = $('#bst'); nb.focus(); nb.setSelectionRange(p, p); };
     $('#fu').onchange = function (e) { ST.stUnidad = e.target.value; pintarStaff(); };
-    if (admin) { $('#ft').onchange = function (e) { ST.stTipo = e.target.value; pintarStaff(); }; $('#bcsv').onclick = exportarCSV; }
+    if (admin) {
+      $('#ft').onchange = function (e) { ST.stTipo = e.target.value; pintarStaff(); }; $('#bcsv').onclick = exportarCSV;
+      var bcp = $('#bcp'), bbp = $('#bbp');
+      if (bcp) bcp.onclick = function () {
+        confirmar('Se van a crear 15 novedades de prueba en las 4 unidades, con COM y clientes reales y en todos los estados. Los COM las verán en "Mis novedades" hasta que las borres.', 'Cargar datos de prueba').then(function (si) {
+          if (!si) return;
+          apiCarga('cargarPrueba', null, 'Cargando datos de prueba…').then(function (n) { toast(n + ' novedades de prueba cargadas.'); ST.stFiltro = 'todas'; refrescarStaff(true); }).catch(function (e) { toast(e.message, true); });
+        });
+      };
+      if (bbp) bbp.onclick = function () {
+        var n = all.filter(function (x) { return x.prueba; }).length;
+        confirmar('Se van a borrar las ' + n + ' novedades marcadas como PRUEBA y su historial. Las novedades reales no se tocan. Esta acción no se puede deshacer.', 'Sí, borrar datos de prueba').then(function (si) {
+          if (!si) return;
+          apiCarga('borrarPrueba', null, 'Borrando datos de prueba…').then(function (c) { toast(c + ' novedades de prueba borradas.'); refrescarStaff(true); }).catch(function (e) { toast(e.message, true); });
+        });
+      };
+    }
     $('#brf').onclick = function () { refrescarStaff(true); };
     $$('[data-nov]').forEach(function (tr) { tr.onclick = function () { detalleStaff(tr.dataset.nov); }; });
   }
   function filaStaff(n) {
     var abierta = n.estado === E.REG || n.estado === E.REV;
     var t = abierta ? (Date.now() - new Date(n.fechaRegistro)) / 36e5 : n.hRespuesta;
-    return '<tr class="fila" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
+    return '<tr class="fila" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
       '<td><b style="color:var(--azul)">' + esc(n.dt) + '</b><div class="sub">' + esc(n.nombreCliente || '—') + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
@@ -580,9 +598,19 @@
         (n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar" style="margin-bottom:14px">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
         '<div class="campo" style="margin:0 0 12px"><label for="resp">Respuesta para el COM</label><textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución…"></textarea></div>' +
         '<button class="btn btn-oro btn-bloque" id="bresp">💬 Enviar respuesta</button></div>' : '') +
-      bloqueHistorial(),
+      bloqueHistorial() +
+      (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : ''),
       function (c) {
         cargarHistorial(c, n.id);
+        var be = $('#belim', c);
+        if (be) be.onclick = function () {
+          confirmar('¿Eliminar ' + n.id + ' (' + n.dt + ')? Desaparece de la app para todos y no se puede deshacer. En el historial queda registrado quién la eliminó.', 'Sí, eliminar').then(function (si) {
+            if (!si) { detalleStaff(n.id); return; }
+            apiCarga('eliminar', { id: n.id }, 'Eliminando novedad…').then(function () {
+              ST.novs = ST.novs.filter(function (x) { return x.id !== n.id; }); pintarStaff(); toast(n.id + ' eliminada.');
+            }).catch(function (e) { toast(e.message, true); });
+          });
+        };
         if (!abierta) return;
         var bt = $('#btomar', c);
         if (bt) bt.onclick = function () {

@@ -396,3 +396,9 @@ body.es-noche .lp-rayos { opacity: .05; }
 .tarjeta.cierre.si { border-color: #A7E3B8; }
 .tarjeta.cierre.no { border-color: #F5B5B5; }
 .cierre-res { font-size: 20px; font-weight: 800; margin-top: 4px; color: var(--azul-noche); }
+
+/* Administración: datos de prueba y eliminar */
+.btn-rojo { background: var(--rojo); color: #fff; box-shadow: 0 5px 0 #991B1B; }
+.btn-rojo-linea { background: #fff; color: var(--rojo); border: 2px solid #FCA5A5; }
+.btn-rojo-linea:hover { background: #FEF2F2; }
+.tag-prueba { display: inline-block; vertical-align: middle; font-size: 10px; font-weight: 800; letter-spacing: .8px; padding: 2px 7px; border-radius: 6px; background: #EDE9FE; color: #6D28D9; margin-left: 4px; }

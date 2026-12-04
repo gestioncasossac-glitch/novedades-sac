@@ -79,6 +79,13 @@ function SheetStore_() {
       }
       throw new Error('Registro no encontrado: ' + valor);
     },
+    removeWhere: function (t, fn) {
+      var T = tabla(t);
+      var filas = T.rows.filter(function (r) { return fn(limpio(r)); }).map(function (r) { return r.__row; }).sort(function (a, b) { return b - a; });
+      filas.forEach(function (r) { T.sh.deleteRow(r); });
+      delete cache[t];
+      return filas.length;
+    },
     now: function () { return new Date(); },
     hash: function (txt) {
       var sal = PropertiesService.getScriptProperties().getProperty('SAL');
@@ -113,4 +120,11 @@ function doGet() {
 function configurar() {
   Object.keys(NovCore.COLS).forEach(function (n) { hoja_(n).getRange('A:Z').setNumberFormat(TEXTO); });
   SpreadsheetApp.getActive().toast('Hojas listas. Ahora: Implementar → Nueva implementación → Aplicación web.', 'Novedades SAC', 10);
+}
+
+/** SOLO ANTES DEL LANZAMIENTO: deja vacías las hojas Novedades e Historial (conserva los encabezados).
+ *  Se ejecuta a mano desde el editor; la app web no puede llamarla. */
+function vaciarNovedadesEHistorial() {
+  ['Novedades', 'Historial'].forEach(function (n) { var sh = hoja_(n), last = sh.getLastRow(); if (last > 1) sh.deleteRows(2, last - 1); });
+  SpreadsheetApp.getActive().toast('Novedades e Historial quedaron vacíos.', 'Novedades SAC', 8);
 }

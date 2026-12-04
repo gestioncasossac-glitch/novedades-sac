@@ -19,7 +19,7 @@ var NovCore = (function () {
   var COLS = {
     Novedades: ['id', 'fechaRegistro', 'unidad', 'comCodigo', 'comZona', 'comNombre', 'dt', 'codigoCliente', 'nombreCliente',
       'tipo', 'motivo', 'descripcion', 'estado', 'responsable', 'fechaToma', 'respuesta', 'fechaRespuesta',
-      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom'],
+      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba'],
     Historial: ['fecha', 'id', 'actor', 'accion', 'detalle'],
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
@@ -62,6 +62,7 @@ var NovCore = (function () {
       o.ediciones = Number(n.ediciones || 0);
       o.editada = s(n.editada) === 'SI';
       o.leidoCom = s(n.leidoCom) === 'SI';
+      o.prueba = s(n.prueba) === 'SI';
       o.hToma = n.fechaToma ? horasEntre(n.fechaRegistro, n.fechaToma) : null;
       o.hRespuesta = n.fechaRespuesta ? horasEntre(n.fechaRegistro, n.fechaRespuesta) : null;
       return o;
@@ -139,7 +140,7 @@ var NovCore = (function () {
         id: siguienteId(), fechaRegistro: iso(), unidad: u.unidad, comCodigo: u.codigo, comZona: u.zona, comNombre: u.nombre,
         dt: d.dt, codigoCliente: d.codigoCliente, nombreCliente: d.nombreCliente, tipo: d.tipo, motivo: d.motivo,
         descripcion: d.descripcion, estado: E.REG, responsable: '', fechaToma: '', respuesta: '', fechaRespuesta: '',
-        resuelta: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI'
+        resuelta: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI', prueba: ''
       };
       S.append('Novedades', n);
       log(n.id, nombreActor(u), 'Registrada', TIPOS[n.tipo] + ' · ' + n.motivo + (abiertas.length ? ' · registrada pese a duplicado' : ''));
@@ -237,7 +238,83 @@ var NovCore = (function () {
         .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
     };
 
-    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1 };
+    /* ---------- Administración: eliminar y datos de prueba ---------- */
+    A.eliminar = function (req) {
+      var u = sesion(req, ['ADMIN']);
+      var n = getNov(req.id);
+      S.removeWhere('Novedades', function (x) { return s(x.id) === n.id; });
+      log(n.id, nombreActor(u), 'Eliminada', n.dt + ' · ' + (TIPOS[n.tipo] || n.tipo) + ' · ' + n.motivo + ' · COM ' + n.comCodigo);
+      return true;
+    };
+
+    A.borrarPrueba = function (req) {
+      var u = sesion(req, ['ADMIN']);
+      var ids = {};
+      S.all('Novedades').forEach(function (n) { if (s(n.prueba) === 'SI') ids[s(n.id)] = 1; });
+      var cant = S.removeWhere('Novedades', function (n) { return s(n.prueba) === 'SI'; });
+      S.removeWhere('Historial', function (h) { return ids[s(h.id)]; });
+      log('', nombreActor(u), 'Datos de prueba borrados', cant + ' novedades');
+      return cant;
+    };
+
+    A.cargarPrueba = function (req) {
+      var u = sesion(req, ['ADMIN']);
+      if (S.all('Novedades').some(function (n) { return s(n.prueba) === 'SI'; })) throw err('Ya hay datos de prueba cargados. Bórralos primero.');
+      var coms = S.all('COMs').filter(activo), porUnidad = {};
+      coms.forEach(function (c) { (porUnidad[s(c.unidad)] = porUnidad[s(c.unidad)] || []).push(c); });
+      var elegidos = [];
+      Object.keys(porUnidad).sort().forEach(function (k) { elegidos = elegidos.concat(porUnidad[k].slice(0, 2)); });
+      if (!elegidos.length) throw err('No hay COM activos para generar datos de prueba.');
+      var clientes = {};
+      S.all('Clientes').forEach(function (c) { var k = s(c.comCodigo); if (!clientes[k]) clientes[k] = []; if (clientes[k].length < 3) clientes[k].push(c); });
+      var ahora = S.now().getTime();
+      function f(h) { return h == null ? '' : new Date(ahora - h * 36e5).toISOString(); }
+      var RESP = { ENTREGA: 'Servicio al Cliente', CARTERA: 'Cartera' };
+      // [tipo, motivo, estado, hRegistro, hToma, hRespuesta, hCierre, resuelta, editada, descripción, respuesta, comentario]
+      var P = [
+        ['ENTREGA', 'Faltante de producto', E.REG, 2, null, null, null, '', 0, 'Faltaron 2 canastas de Águila 330 ml. El cliente recibió y dejó la observación en el remisorio.'],
+        ['CARTERA', 'Cobro de envase', E.REG, 30, null, null, null, '', 0, 'Al cliente le cobran 3 canastas de envase que ya devolvió en la entrega anterior.'],
+        ['ENTREGA', 'Pedido no entregado', E.REG, 50, null, null, null, '', 0, 'El pedido no llegó. El cliente dice que el camión no pasó y el sistema lo muestra como entregado.'],
+        ['ENTREGA', 'Producto averiado', E.REV, 5, 3, null, null, '', 0, 'Llegaron 6 botellas de Club Colombia rotas dentro de la canasta. Se dejaron aparte para recogerlas.'],
+        ['CARTERA', 'Factura ya pagada', E.REV, 26, 20, null, null, '', 1, 'El cliente pagó la factura por transferencia el lunes y le sigue apareciendo pendiente. Tiene el soporte.'],
+        ['ENTREGA', 'Entrega incompleta', E.RES, 28, 26, 22, null, '', 0, 'Faltó la referencia Pony Malta 1.5 L completa. El conductor dice que no venía en el cargue.', 'Se confirmó el faltante en el cargue. La reposición sale en la ruta de mañana en la mañana.'],
+        ['CARTERA', 'Bono perdido', E.RES, 10, 9, 6, null, '', 0, 'El cliente tenía un bono de temporada y no se le aplicó en el último pedido.', 'Se validó el bono y se aplicará como nota crédito en la próxima factura.'],
+        ['ENTREGA', 'Producto averiado', E.RES, 40, 38, 30, null, '', 0, 'Una paca de Costeña lata llegó con varias latas golpeadas y derramadas.', 'Se generó la devolución de 12 latas y se reponen en la siguiente visita.'],
+        ['ENTREGA', 'Faltante de producto', E.CER, 96, 95, 92, 72, 'SI', 0, 'Faltó una canasta de Póker. El cliente la tenía en el pedido y no llegó.', 'Se repuso la canasta en la ruta del día siguiente.', '¡Gracias, ya me llegó!'],
+        ['CARTERA', 'Pérdida de descuento', E.CER, 80, 75, 50, 30, 'SI', 0, 'El cliente pagó a tiempo pero no le reconocieron el descuento por pronto pago.', 'Se reconoció el descuento con nota crédito.', ''],
+        ['CARTERA', 'Saldo no reconocido', E.CER, 120, 100, 70, 48, 'NO', 0, 'Al cliente le aparece un saldo que no reconoce de hace dos meses.', 'El saldo corresponde a la factura de septiembre que no tiene pago registrado.', 'El cliente tiene el recibo de pago, todavía no está resuelto.'],
+        ['ENTREGA', 'Producto cambiado', E.CER, 70, 68, 60, 50, 'SI', 1, 'Pidió Águila Light y le llegó Águila original. El cliente aceptó el producto mientras se resuelve.', 'Se hizo el cambio de producto en la siguiente visita sin costo.', ''],
+        ['ENTREGA', 'Entrega incompleta', E.CER, 60, 58, 40, 20, 'NO', 0, 'Faltaron 4 pacas de agua Zalva del pedido.', 'Se programó la reposición.', 'La reposición no llegó en la fecha programada.'],
+        ['CARTERA', 'Cobro de envase', E.CER, 140, 130, 110, 100, 'SI', 0, 'Le cobraron envase de 2 canastas que estaban en préstamo autorizado.', 'Se anuló el cobro del envase.', 'Perfecto.'],
+        ['CARTERA', 'Bono perdido', E.REG, 1, null, null, null, '', 0, 'El cliente reclama el bono de cumplimiento del mes pasado que no le aparece.']
+      ];
+      var max = 0;
+      S.all('Novedades').forEach(function (r) { var m = /^NOV-(\d+)$/.exec(s(r.id)); if (m) max = Math.max(max, Number(m[1])); });
+      var creadas = 0;
+      P.forEach(function (x, i) {
+        var c = elegidos[i % elegidos.length], cl = (clientes[s(c.codigo)] || [])[i % 3] || null;
+        var id = 'NOV-' + ('00000' + (++max)).slice(-6);
+        var n = {
+          id: id, fechaRegistro: f(x[3]), unidad: s(c.unidad), comCodigo: s(c.codigo), comZona: s(c.zona), comNombre: s(c.nombre),
+          dt: 'DT' + (700000 + Math.floor(Math.random() * 299999)), codigoCliente: cl ? s(cl.codigo) : '', nombreCliente: cl ? s(cl.nombre) : 'Cliente de prueba',
+          tipo: x[0], motivo: x[1], descripcion: x[9], estado: x[2], responsable: x[4] != null ? RESP[x[0]] : '',
+          fechaToma: f(x[4]), respuesta: x[10] || '', fechaRespuesta: f(x[5]), resuelta: x[7], comentarioCalif: x[11] || '', fechaCalif: f(x[6]),
+          editada: x[8] ? 'SI' : '', ediciones: String(x[8]), fechaUltEdicion: x[8] ? f(x[3] - 1) : '', leidoCom: x[2] === E.RES && i % 2 === 0 ? '' : 'SI', prueba: 'SI'
+        };
+        S.append('Novedades', n);
+        var com = s(c.codigo), st = RESP[x[0]] + ' (' + (x[0] === 'ENTREGA' ? 'SAC' : 'CARTERA') + ')';
+        S.append('Historial', { fecha: n.fechaRegistro, id: id, actor: com, accion: 'Registrada', detalle: TIPOS[x[0]] + ' · ' + x[1] + ' · PRUEBA' });
+        if (x[8]) S.append('Historial', { fecha: n.fechaUltEdicion, id: id, actor: com, accion: 'Editada por el COM', detalle: 'descripcion actualizada' });
+        if (x[4] != null) S.append('Historial', { fecha: n.fechaToma, id: id, actor: st, accion: 'En revisión', detalle: '' });
+        if (x[5] != null) S.append('Historial', { fecha: n.fechaRespuesta, id: id, actor: st, accion: 'Respondida', detalle: '' });
+        if (x[6] != null) S.append('Historial', { fecha: n.fechaCalif, id: id, actor: com, accion: x[7] === 'SI' ? 'Cerrada · Resuelta' : 'Cerrada · No resuelta', detalle: x[11] || '' });
+        creadas++;
+      });
+      log('', nombreActor(u), 'Datos de prueba cargados', creadas + ' novedades');
+      return creadas;
+    };
+
+    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1 };
 
     return {
       handle: function (req) {
