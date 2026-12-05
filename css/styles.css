@@ -498,3 +498,33 @@ body.en-portada { overflow-x: hidden; overflow-y: auto; }
 .lista-com { max-height: none; overflow: visible; }
 .contenedor.sin-nav { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 #fcanal .cliente-ok { padding: 2px 0; }
+
+/* ===== Vista de casos para PC (Gestión y Administración) ===== */
+.contenedor.staff { max-width: 1680px; padding-left: 24px; padding-right: 24px; }
+.split { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.panel-det { display: none; }
+@media (min-width: 1100px) {
+  .split.con-panel { grid-template-columns: minmax(0, 1fr) 480px; }
+  .split.con-panel .panel-det { display: block; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto;
+    background: var(--fondo); border-radius: 18px; box-shadow: var(--sombra); border: 1px solid #DCE5FB; animation: entrar .2s ease-out; }
+  .panel-det .cab { position: sticky; top: 0; z-index: 2; background: linear-gradient(120deg, var(--azul-noche), var(--azul)); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; border-radius: 18px 18px 0 0; }
+  .panel-det .cab h3 { font-size: 20px; }
+  .panel-det .cab .cerrar { margin-left: auto; color: #fff; font-size: 18px; width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,.14); }
+  .panel-det .cuerpo { padding: 14px; display: grid; gap: 12px; }
+  .panel-det .datos { grid-template-columns: 1fr 1fr; }
+  .panel-det textarea.input { min-height: 110px; }
+  .tabla-casos { max-height: calc(100vh - 220px); overflow: auto; }
+  .tabla-casos thead th { position: sticky; top: 0; z-index: 1; }
+}
+.tabla-casos table { font-size: 13.5px; }
+.tabla-casos td { padding: 9px 12px; }
+.tabla-casos th { padding: 10px 12px; }
+.tabla-casos td:nth-child(2) { max-width: 420px; }
+.desc-1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
+tr.fila.sel td { background: #FFF8DB !important; }
+tr.fila.sel td:first-child { box-shadow: inset 5px 0 0 var(--oro); }
+tr.fila:focus-visible { outline: 2px solid var(--azul-vivo); }
+.atajos { font-size: 12px; color: var(--gris); margin: 8px 4px 0; }
+@media (max-width: 1099px) { .atajos { display: none; } }
+.tabla-casos td:first-child .sub, .tabla-casos td:last-child { white-space: nowrap; }
+.tabla-casos td:nth-child(3) .sub { max-width: 170px; }

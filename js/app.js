@@ -10,7 +10,7 @@
     cat: null, user: null, token: null, novs: [],
     comTab: 'nueva', comFiltro: 'curso', comBuscar: '',
     unidadSel: null, comBuscarLista: '',
-    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '',
+    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '', selId: null, listaIds: [], borradores: {},
     timer: null
   };
 
@@ -574,12 +574,15 @@
   };
   function inicioStaff() {
     var u = ST.user;
-    var area = u.rol === 'ADMIN' ? 'Administración · todas las novedades' : u.rol === 'SAC' ? 'Servicio al Cliente · documentos y entrega' : 'Cartera · documentos y cartera';
+    var area = u.rol === 'ADMIN' ? 'todas las novedades' : u.rol === 'SAC' ? 'documentos y entrega' : 'documentos y cartera';
     modoPortada(false);
-    $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho vista-in" id="vista">' + cargando('Cargando novedades…') + '</main>';
+    $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho staff vista-in" id="vista">' + cargando('Cargando novedades…') + '</main>';
     bindSalir();
     refrescarStaff(true);
-    clearInterval(ST.timer); ST.timer = setInterval(function () { if (!$modal.innerHTML) refrescarStaff(); }, 60000);
+    clearInterval(ST.timer); ST.timer = setInterval(function () {
+      var ae = document.activeElement, escribiendo = ae && ae.closest && ae.closest('#panelDet');
+      if (!$modal.innerHTML && !escribiendo) refrescarStaff();
+    }, 60000);
   }
   function refrescarStaff(conAnillo) {
     var pr = conAnillo ? apiCarga('bandeja', null, 'Cargando novedades…') : api('bandeja');
@@ -689,10 +692,14 @@
       }).join('') + '</div>' +
       '<div class="filtros"><input class="input" id="bst" placeholder="🔎 Buscar por NOV, cliente, COM, motivo…" value="' + esc(ST.stBuscar) + '">' +
       (admin ? '' : selUnidad + selTipo + '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>') + '</div>' +
-      (lista.length ? '<div class="tabla-wrap"><table><thead><tr><th>Novedad</th><th>Cliente</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
-        lista.map(filaStaff).join('') + '</tbody></table></div>' :
-        '<div class="vacio tarjeta"><img src="assets/chigui.webp" alt=""><b>¡Todo al día!</b>No hay novedades en esta sección.</div>');
+      '<div class="split' + (ST.selId && enPC() ? ' con-panel' : '') + '"><div class="split-lista">' +
+      (lista.length ? '<div class="tabla-wrap tabla-casos"><table><thead><tr><th>Novedad</th><th>Cliente y descripción</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
+        lista.map(filaStaff).join('') + '</tbody></table></div><div class="atajos">↑ ↓ para moverte entre casos · Esc para cerrar el detalle</div>' :
+        '<div class="vacio tarjeta"><img src="assets/chigui.webp" alt=""><b>¡Todo al día!</b>No hay novedades en esta sección.</div>') +
+      '</div><aside class="panel-det" id="panelDet"></aside></div>';
+    ST.listaIds = lista.map(function (n) { return n.id; });
     v.innerHTML = html;
+    if (ST.selId && enPC()) { if (ST.novs.some(function (n) { return n.id === ST.selId; })) detalleStaff(ST.selId); else ST.selId = null; }
     $$('[data-g]').forEach(function (b) { b.onclick = function () { ST.stFiltro = b.dataset.g; pintarStaff(); }; });
     $('#bst').oninput = function (e) { ST.stBuscar = e.target.value; var p = e.target.selectionStart; pintarStaff(); var nb = $('#bst'); nb.focus(); nb.setSelectionRange(p, p); };
     $('#fu').onchange = function (e) {
@@ -756,11 +763,38 @@
       });
     }).catch(function (e) { toast(e.message, true); });
   }
+  function enPC() { return window.innerWidth >= 1100; }
+  function mostrarDetalle(titulo, cuerpo, alMontar) {
+    var p = $('#panelDet');
+    if (!p || !enPC()) return abrirModal(titulo, cuerpo, alMontar);
+    $('.split').classList.add('con-panel');
+    p.innerHTML = '<div class="cab">' + titulo + '<button class="cerrar" aria-label="Cerrar detalle">✕</button></div><div class="cuerpo">' + cuerpo + '</div>';
+    $('.cerrar', p).onclick = cerrarPanel;
+    if (alMontar) alMontar($('.cuerpo', p));
+  }
+  function cerrarPanel() {
+    ST.selId = null; var p = $('#panelDet'); if (p) p.innerHTML = '';
+    var s = $('.split'); if (s) s.classList.remove('con-panel');
+    $$('tr.fila.sel').forEach(function (tr) { tr.classList.remove('sel'); });
+  }
+  // Atajos de teclado en PC: ↑/↓ cambian de caso, Esc cierra el detalle
+  document.addEventListener('keydown', function (e) {
+    if (!ST.user || ST.user.rol === 'COM' || $modal.innerHTML || !$('#panelDet')) return;
+    var tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+    if (e.key === 'Escape') { cerrarPanel(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    var ids = ST.listaIds || []; if (!ids.length) return;
+    e.preventDefault();
+    var i = ids.indexOf(ST.selId), j = i < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    detalleStaff(ids[j]);
+    var tr = $('tr.fila.sel'); if (tr) tr.scrollIntoView({ block: 'nearest' });
+  });
   function filaStaff(n) {
     var abierta = n.estado === E.REG || n.estado === E.REV;
     var t = abierta ? (Date.now() - new Date(n.fechaRegistro)) / 36e5 : n.hRespuesta;
-    return '<tr class="fila" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
-      '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub">' + esc(n.codigoCliente || 'sin código') + '</div></td>' +
+    return '<tr class="fila' + (ST.selId === n.id ? ' sel' : '') + '" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
+      '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub desc-1">' + esc(n.codigoCliente ? n.codigoCliente + ' · ' : '') + esc(n.descripcion) + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
       '<td>' + pill(n.estado) + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
@@ -769,11 +803,12 @@
   function detalleStaff(id) {
     var n = ST.novs.filter(function (x) { return x.id === id; })[0]; if (!n) return;
     var abierta = n.estado === E.REG || n.estado === E.REV;
-    abrirModal('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
+    ST.selId = id; $$('tr.fila').forEach(function (tr) { tr.classList.toggle('sel', tr.dataset.nov === id); });
+    mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
       '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) +
       (abierta ? '<div class="tarjeta">' +
         (n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar" style="margin-bottom:14px">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
-        '<div class="campo" style="margin:0 0 12px"><label for="resp">Respuesta para el COM</label><textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución…"></textarea></div>' +
+        '<div class="campo" style="margin:0 0 12px"><label for="resp">Respuesta para el COM</label><textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución… (Ctrl + Enter para enviar)">' + esc(ST.borradores[n.id] || '') + '</textarea></div>' +
         '<button class="btn btn-oro btn-bloque" id="bresp">💬 Enviar respuesta</button></div>' : '') +
       bloqueHistorial() +
       (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : ''),
@@ -795,11 +830,14 @@
           apiCarga('tomar', { id: n.id }, 'Tomando caso…').then(function (r) { reemplazar(r); toast('Caso tomado: ahora está En revisión.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); bt.disabled = false; });
         };
+        var ta = $('#resp', c);
+        ta.oninput = function () { ST.borradores[n.id] = ta.value; };
+        ta.onkeydown = function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#bresp', c).click(); } };
         $('#bresp', c).onclick = function () {
           var txt = $('#resp', c).value.trim();
           if (txt.length < 5) return toast('Escribe la respuesta.', true);
           var b = this; b.disabled = true;
-          apiCarga('responder', { id: n.id, respuesta: txt }, 'Enviando respuesta…').then(function (r) { reemplazar(r); toast('Respuesta enviada al COM.'); detalleStaff(r.id); pintarStaff(); })
+          apiCarga('responder', { id: n.id, respuesta: txt }, 'Enviando respuesta…').then(function (r) { delete ST.borradores[n.id]; reemplazar(r); toast('Respuesta enviada al COM.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); b.disabled = false; });
         };
       });
