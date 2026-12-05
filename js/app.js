@@ -10,7 +10,7 @@
     cat: null, user: null, token: null, novs: [],
     comTab: 'nueva', comFiltro: 'curso', comBuscar: '',
     unidadSel: null, comBuscarLista: '',
-    stFiltro: 'pendientes', stUnidad: '', stTipo: '', stBuscar: '',
+    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '',
     timer: null
   };
 
@@ -29,6 +29,14 @@
   }
   function hace(iso) { return iso ? 'hace ' + horas((Date.now() - new Date(iso)) / 36e5) : ''; }
   function pill(e) { return '<span class="estado ' + esc(String(e).replace(/\s/g, '-')) + '">' + esc(e) + '</span>'; }
+  var ICONO = { DOCUMENTOS: '📄', ENTREGA: '🚚', CARTERA: '💰' };
+  function dispositivo() {
+    var ua = navigator.userAgent;
+    var so = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Otro';
+    var nav = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+    return so + ' · ' + nav + (window.matchMedia && matchMedia('(pointer:coarse)').matches ? ' · táctil' : '');
+  }
+  function clienteTxt(n) { return esc(n.nombreCliente || 'Sin nombre') + (n.codigoCliente ? ' <span class="sub-cod">' + esc(n.codigoCliente) + '</span>' : ''); }
   function tagPrueba(n) { return n.prueba ? ' <span class="tag-prueba">PRUEBA</span>' : ''; }
   function marcaResuelta(n) { return n.resuelta === true ? '<span class="res si">✅ Resuelta</span>' : n.resuelta === false ? '<span class="res no">❌ No resuelta</span>' : ''; }
   function toast(msg, error) {
@@ -161,47 +169,67 @@
       '<div class="lp-saludo">' + sal + ' 👋</div><h1 class="lp-h1">Novedades SAC</h1></div>' +
       '<div class="lp-panel ent" style="--i:2"><img class="lp-chigui" id="lpChigui" src="assets/chigui.webp" alt="Chigüi">' +
       '<span class="lp-globo">¡' + sal + '! ¿Qué reportamos hoy?</span>' +
-      '<p>Reporta, gestiona y mide las novedades de entrega y cartera.</p>' +
-      '<nav class="lp-accesos"><button class="lp-acc" data-ir="com"><span class="ico">🚚</span><span><b>Soy COM</b><small>Reportar y consultar mis novedades</small></span><span class="fl">→</span></button>' +
-      '<button class="lp-acc g" data-ir="staff"><span class="ico">📊</span><span><b>Gestión</b><small>SAC · Cartera · Administración</small></span><span class="fl">→</span></button></nav></div>' +
+      '<p>Reporta, gestiona y mide las novedades de documentos, entrega y cartera.</p>' +
+      '<nav class="lp-accesos"><button class="lp-acc ancho" data-ir="com"><span class="ico">🚚</span><span><b>Soy COM</b><small>Reportar y consultar mis novedades</small></span><span class="fl">→</span></button>' +
+      '<button class="lp-acc g" data-ir="gestion"><span class="ico">🗂️</span><span><b>Gestión</b><small>SAC · Cartera</small></span><span class="fl">→</span></button>' +
+      '<button class="lp-acc a" data-ir="admin"><span class="ico">🛡️</span><span><b>Administración</b><small>Indicadores y control</small></span><span class="fl">→</span></button></nav></div>' +
       '<div class="lp-pie ent" style="--i:3">Uso interno · Gerencia Llanos</div></main>';
     animarFondo();
     FX.tilt($('#lpEsc'), 14);
     FX.magnetico($$('.lp-acc'));
     var ch = $('#lpChigui'); ch.onclick = function () { ch.classList.remove('saluda'); void ch.offsetWidth; ch.classList.add('saluda'); };
     $('[data-ir=com]').onclick = function (e) { ir(e, loginCom); };
-    $('[data-ir=staff]').onclick = function (e) { ir(e, loginStaff); };
+    $('[data-ir=gestion]').onclick = function (e) { ir(e, function () { loginStaff('gestion'); }); };
+    $('[data-ir=admin]').onclick = function (e) { ir(e, function () { loginStaff('admin'); }); };
   }
 
-  /* ---------------- Ingreso COM (sin clave) ---------------- */
+  /* ---------------- Ingreso COM: canal → clave del canal → COM ---------------- */
   function loginCom() {
     var ultimo = null; try { ultimo = JSON.parse(localStorage.getItem('nov_ultimoCom')); } catch (e) {}
-    var cat = ST.cat;
     if (!ST.unidadSel && ultimo) ST.unidadSel = ultimo.unidad;
+    ST.canalOk = null; ST.claveCanal = '';
     modoPortada(false);
     $app.innerHTML = '<header class="cabecera"><div class="fila"><img src="assets/escudo.webp" alt=""><div><h1>Novedades SAC</h1><div class="quien">Ingreso de COM</div></div><div class="sp"></div><button class="salir" data-volver>← Inicio</button></div><div class="soga"></div></header>' +
       '<main class="contenedor vista-in">' +
-      (ultimo ? '<button class="btn btn-azul btn-bloque" data-ultimo style="margin-bottom:18px">Continuar como ' + esc(ultimo.codigo) + ' · ' + esc(ultimo.unidad) + ' →</button>' : '') +
-      '<div class="titulo-sec"><span class="marca"></span><h2>1. Tu unidad de negocio</h2></div>' +
-      '<div class="chips" style="margin-bottom:22px">' + cat.unidades.map(function (u) {
+      '<div class="titulo-sec"><span class="marca"></span><h2>1. Tu canal</h2></div>' +
+      '<div class="chips" style="margin-bottom:22px">' + ST.cat.unidades.map(function (u) {
         return '<button class="chip' + (ST.unidadSel === u ? ' activo' : '') + '" data-unidad="' + esc(u) + '">' + esc(u) + '</button>';
       }).join('') + '</div>' +
-      '<div id="paso2"></div></main>';
+      '<div id="paso2"></div><div id="paso3"></div></main>';
     $('[data-volver]').onclick = function (e) { ir(e, portada); };
-    if (ultimo) $('[data-ultimo]').onclick = function (e) { entrarCom(ultimo.codigo, e); };
     $$('[data-unidad]').forEach(function (b) { b.onclick = function () { ST.unidadSel = b.dataset.unidad; ST.comBuscarLista = ''; loginCom(); }; });
-    if (ST.unidadSel) pintarListaCom();
+    if (ST.unidadSel) pintarClaveCanal();
+  }
+  function pintarClaveCanal() {
+    $('#paso2').innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>2. Clave del canal ' + esc(ST.unidadSel) + '</h2></div>' +
+      '<form class="tarjeta" id="fcanal" style="display:flex;gap:10px;align-items:center;margin-bottom:22px">' +
+      '<input class="input" id="clc" type="password" autocomplete="current-password" placeholder="Clave del canal" required style="flex:1">' +
+      '<button class="btn btn-oro" type="submit">Continuar</button></form>' +
+      (API.demo ? '<p class="ayuda" style="margin:-12px 0 18px;color:var(--gris);font-size:13px">Demo: la clave de todos los canales es <b>demo</b></p>' : '');
+    var inp = $('#clc'); setTimeout(function () { inp.focus(); }, 50);
+    $('#fcanal').onsubmit = function (e) {
+      e.preventDefault();
+      var clave = inp.value.trim(); if (!clave) return;
+      apiCarga('verificarCanal', { unidad: ST.unidadSel, clave: clave, dispositivo: dispositivo() }, 'Verificando canal…').then(function () {
+        ST.canalOk = ST.unidadSel; ST.claveCanal = clave;
+        $('#fcanal').innerHTML = '<span class="cliente-ok" style="font-size:15px">✓ Canal ' + esc(ST.unidadSel) + ' verificado</span>';
+        pintarListaCom();
+      }).catch(function (er) { toast(er.message, true); inp.select(); });
+    };
   }
   function pintarListaCom() {
-    var p = $('#paso2');
-    p.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>2. ¿Quién eres?</h2></div>' +
+    var ultimo = null; try { ultimo = JSON.parse(localStorage.getItem('nov_ultimoCom')); } catch (e) {}
+    var p = $('#paso3');
+    p.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>3. ¿Quién eres?</h2></div>' +
       '<input class="input buscador" id="bcom" placeholder="Buscar por código o zona…" value="' + esc(ST.comBuscarLista) + '">' +
       '<div class="lista-com" id="lcom"></div>';
     function pintar() {
       var q = ST.comBuscarLista.toLowerCase();
       var lista = ST.cat.coms.filter(function (c) { return c.unidad === ST.unidadSel && (c.codigo + ' ' + c.zona + ' ' + c.nombre).toLowerCase().indexOf(q) >= 0; });
+      if (ultimo) lista.sort(function (a, b) { return (b.codigo === ultimo.codigo) - (a.codigo === ultimo.codigo); });
       $('#lcom').innerHTML = lista.map(function (c) {
-        return '<button class="item-com" data-com="' + esc(c.codigo) + '"><span class="av">' + esc(c.codigo.slice(-3)) + '</span><span><b>' + esc(c.nombre || c.codigo) + '</b><small>' + esc(c.nombre ? c.codigo + ' · ' : '') + esc(c.zona) + '</small></span></button>';
+        var yo = ultimo && ultimo.codigo === c.codigo;
+        return '<button class="item-com' + (yo ? ' ultimo' : '') + '" data-com="' + esc(c.codigo) + '"><span class="av">' + esc(c.codigo.slice(-3)) + '</span><span><b>' + esc(c.nombre || c.codigo) + (yo ? ' <span class="tag-ultimo">último usado</span>' : '') + '</b><small>' + esc(c.nombre ? c.codigo + ' · ' : '') + esc(c.zona) + '</small></span></button>';
       }).join('') || '<div class="vacio">No hay COM que coincidan.</div>';
       $$('[data-com]').forEach(function (b) { b.onclick = function (e) { entrarCom(b.dataset.com, e); }; });
     }
@@ -210,33 +238,39 @@
   }
   function entrarCom(codigo, ev) {
     var pos = ev ? { clientX: ev.clientX, clientY: ev.clientY } : null;
-    apiCarga('loginCom', { codigo: codigo }, 'Ingresando…').then(function (r) {
-      guardarSesion(r);
+    apiCarga('loginCom', { codigo: codigo, unidad: ST.canalOk, clave: ST.claveCanal, dispositivo: dispositivo() }, 'Ingresando…').then(function (r) {
+      guardarSesion(r); ST.claveCanal = '';
       localStorage.setItem('nov_ultimoCom', JSON.stringify({ codigo: r.usuario.codigo, unidad: r.usuario.unidad }));
       ST.comTab = 'nueva'; ir(pos, inicioCom);
     }).catch(function (e) { toast(e.message, true); });
   }
 
-  /* ---------------- Ingreso SAC / Cartera / Admin ---------------- */
-  function loginStaff() {
+  /* ---------------- Ingreso Gestión (SAC / Cartera) y Administración ---------------- */
+  function loginStaff(perfil) {
     modoPortada(true);
+    var admin = perfil === 'admin', usuario = admin ? 'admin' : (ST.ultimoStaff || 'sac');
     $app.innerHTML = fondoLlano() + '<main class="lp-ui">' +
       '<div class="lp-esc ent" style="--i:0;width:min(130px,34vw)" id="lpEsc"><img src="assets/escudo.webp" alt=""></div>' +
-      '<form class="lp-form ent" style="--i:1" id="fst"><h2>Gestión de novedades</h2>' +
-      '<div class="campo"><label for="us">Usuario</label><input class="input" id="us" autocomplete="username" autocapitalize="none" required></div>' +
+      '<form class="lp-form ent" style="--i:1" id="fst"><h2>' + (admin ? '🛡️ Administración' : '🗂️ Gestión de novedades') + '</h2>' +
+      (admin ? '' : '<div class="campo"><span class="etq">¿Quién ingresa?</span><div class="sino quien-es">' +
+        '<button type="button" data-u="sac">🧾 SAC<small>Documentos y entrega</small></button>' +
+        '<button type="button" data-u="cartera">💰 Cartera<small>Documentos y cartera</small></button></div></div>') +
       '<div class="campo"><label for="cl">Clave</label><input class="input" id="cl" type="password" autocomplete="current-password" required></div>' +
       '<button class="btn btn-oro btn-bloque" type="submit">Ingresar</button>' +
-      (API.demo ? '<p class="ayuda" style="margin:12px 0 0;text-align:center;font-size:13px;color:var(--gris)">Demo: usuario <b>sac</b>, <b>cartera</b> o <b>admin</b> · clave <b>demo</b></p>' : '') +
+      (API.demo ? '<p class="ayuda" style="margin:12px 0 0;text-align:center;font-size:13px;color:var(--gris)">Demo: clave <b>demo</b></p>' : '') +
       '<button type="button" class="btn btn-linea btn-bloque" data-volver style="margin-top:10px">← Volver</button></form></main>';
     animarFondo(); FX.tilt($('#lpEsc'), 12);
+    function marcar() { $$('[data-u]').forEach(function (b) { b.classList.toggle('activo', b.dataset.u === usuario); }); }
+    $$('[data-u]').forEach(function (b) { b.onclick = function () { usuario = b.dataset.u; marcar(); $('#cl').focus(); }; }); marcar();
     $('[data-volver]').onclick = function (e) { ir(e, portada); };
     $('#fst').onsubmit = function (e) {
       e.preventDefault();
-      var b = $('#fst [type=submit]'); b.disabled = true; b.textContent = 'Verificando…';
+      var b = $('#fst [type=submit]'); b.disabled = true;
       var r0 = b.getBoundingClientRect(), pos = { clientX: r0.left + r0.width / 2, clientY: r0.top + r0.height / 2 };
-      apiCarga('loginStaff', { usuario: $('#us').value, clave: $('#cl').value }, 'Verificando…').then(function (r) {
+      apiCarga('loginStaff', { usuario: usuario, clave: $('#cl').value, dispositivo: dispositivo() }, 'Verificando…').then(function (r) {
+        if (!admin) ST.ultimoStaff = usuario;
         guardarSesion(r); ST.stFiltro = 'pendientes'; ir(pos, inicioStaff);
-      }).catch(function (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Ingresar'; });
+      }).catch(function (e) { toast(e.message, true); b.disabled = false; });
     };
   }
 
@@ -267,21 +301,34 @@
   }
 
   /* ----- Formulario (crear / editar) ----- */
-  function soloDigitos(v) { return String(v || '').replace(/^DT/i, '').replace(/\D/g, ''); }
+  function comprimirFoto(file) {
+    return new Promise(function (ok, ko) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.72));
+      };
+      img.onerror = function () { ko(new Error('No pudimos leer la imagen.')); };
+      img.src = url;
+    });
+  }
   function formHTML(n) {
     n = n || {};
     return '<form id="fnov" novalidate>' +
-      '<div class="campo"><label for="dt">DT *</label><div class="prefijo"><span>DT</span><input class="input" id="dt" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="15" placeholder="Solo números" value="' + esc(soloDigitos(n.dt)) + '" autocomplete="off"></div><span class="error-campo" id="e-dt"></span></div>' +
       '<div class="campo"><label for="cc">Código del cliente</label><input class="input" id="cc" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="15" placeholder="Ej: 13173850" value="' + esc(n.codigoCliente) + '" autocomplete="off"><span id="cli-info" class="ayuda">Si lo escribes, buscamos el nombre del negocio automáticamente.</span></div>' +
-      '<div class="campo"><label for="nc">Nombre del cliente / negocio</label><input class="input" id="nc" maxlength="120" value="' + esc(n.nombreCliente) + '"></div>' +
+      '<div class="campo"><label for="nc">Nombre del cliente / negocio *</label><input class="input" id="nc" maxlength="120" value="' + esc(n.nombreCliente) + '"></div>' +
       '<div class="campo"><span class="etq">Tipo de novedad *</span><div class="tipos">' +
+      '<button type="button" class="tipo DOCUMENTOS ancho" data-tipo="DOCUMENTOS"><span class="ico">📄</span><b>Documentos</b><small>Facturas, remisiones, soportes, firmas…</small></button>' +
       '<button type="button" class="tipo ENTREGA" data-tipo="ENTREGA"><span class="ico">🚚</span><b>De la entrega</b><small>Entregas incompletas, faltantes, averías…</small></button>' +
-      '<button type="button" class="tipo CARTERA" data-tipo="CARTERA"><span class="ico">💰</span><b>De cartera</b><small>Saldos, envase, facturas pagadas, descuentos, bonos…</small></button>' +
+      '<button type="button" class="tipo CARTERA" data-tipo="CARTERA"><span class="ico">💰</span><b>De cartera</b><small>Saldos, envase, pagos de crédito, descuentos, bonos…</small></button>' +
       '</div></div>' +
       '<div class="campo" id="c-motivo"></div>' +
       '<div class="campo"><label for="desc">Descripción de la novedad *</label><div class="dictado"><textarea class="input" id="desc" maxlength="2000" placeholder="Cuéntanos qué pasó…">' + esc(n.descripcion) + '</textarea>' +
       '<button type="button" class="mic" id="mic" title="Dictar por voz" aria-label="Dictar por voz">🎤</button></div>' +
       '<span class="ayuda" id="mic-ayuda">🎤 Toca el micrófono para dictar. También puedes usar el micrófono de tu teclado.</span></div>' +
+      (n.id ? '' : '<div class="campo"><span class="etq">Foto (opcional)</span><label class="foto-btn" id="fotoBtn"><input type="file" id="foto" accept="image/*" hidden>📷 Tomar o subir una foto</label><div id="fotoPrev"></div></div>') +
       '<button class="btn btn-oro btn-bloque" type="submit" id="enviar">' + (n.id ? 'Guardar cambios' : 'Registrar novedad') + '</button></form>';
   }
   function bindForm(ctx, n, alEnviar) {
@@ -314,7 +361,17 @@
         }).catch(function () { info.textContent = ''; });
       }, 450);
     };
-    $('#dt', ctx).oninput = function (e) { e.target.value = e.target.value.replace(/\D/g, ''); $('#e-dt', ctx).textContent = ''; };
+    // Foto opcional (se comprime en el celular antes de enviarla)
+    var foto = null, inFoto = $('#foto', ctx);
+    if (inFoto) inFoto.onchange = function () {
+      var file = inFoto.files && inFoto.files[0]; if (!file) return;
+      comprimirFoto(file).then(function (d) {
+        foto = d;
+        $('#fotoPrev', ctx).innerHTML = '<div class="foto-prev"><img src="' + d + '" alt="Foto adjunta"><button type="button" id="quitarFoto" aria-label="Quitar foto">✕</button></div>';
+        $('#fotoBtn', ctx).classList.add('oculto');
+        $('#quitarFoto', ctx).onclick = function () { foto = null; inFoto.value = ''; $('#fotoPrev', ctx).innerHTML = ''; $('#fotoBtn', ctx).classList.remove('oculto'); };
+      }).catch(function (e) { toast(e.message, true); });
+    };
 
     // Dictado por voz
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, base = '';
@@ -337,24 +394,23 @@
     $('#fnov', ctx).onsubmit = function (e) {
       e.preventDefault();
       if (rec) rec.stop();
-      var dig = soloDigitos($('#dt', ctx).value);
-      var datos = { dt: dig ? 'DT' + dig : '', codigoCliente: $('#cc', ctx).value.trim(), nombreCliente: $('#nc', ctx).value.trim(),
+      var datos = { codigoCliente: $('#cc', ctx).value.trim(), nombreCliente: $('#nc', ctx).value.trim(),
         tipo: f.tipo, motivo: f.motivo, descripcion: ta.value.trim() };
-      if (dig.length < 3) { $('#e-dt', ctx).textContent = dig ? 'El DT debe tener al menos 3 números.' : 'El DT es obligatorio.'; $('#dt', ctx).focus(); return; }
+      if (!datos.codigoCliente && !datos.nombreCliente) { toast('Escribe el código o el nombre del cliente.', true); $('#cc', ctx).focus(); return; }
       if (!datos.tipo) return toast('Selecciona el tipo de novedad.', true);
       if (!datos.motivo) return toast('Selecciona el motivo.', true);
       if (datos.descripcion.length < 10) { toast('Describe la novedad con un poco más de detalle.', true); ta.focus(); return; }
       var b = $('#enviar', ctx); b.disabled = true; b.textContent = 'Enviando…';
-      alEnviar(datos).catch(function (er) { toast(er.message, true); }).then(function () { if (b.isConnected) { b.disabled = false; b.textContent = n.id ? 'Guardar cambios' : 'Registrar novedad'; } });
+      alEnviar(datos, foto).catch(function (er) { toast(er.message, true); }).then(function () { if (b.isConnected) { b.disabled = false; b.textContent = n.id ? 'Guardar cambios' : 'Registrar novedad'; } });
     };
   }
 
   function pintarNueva() {
     var v = $('#vista');
     v.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>Nueva novedad</h2></div><div class="tarjeta" id="cform">' + formHTML() + '</div>';
-    bindForm($('#cform'), null, function (datos) {
+    bindForm($('#cform'), null, function (datos, foto) {
       function enviar(conf) {
-        return apiCarga('crear', { datos: datos, confirmarDuplicado: conf }, 'Registrando novedad…').then(function (n) {
+        return apiCarga('crear', { datos: datos, confirmarDuplicado: conf, foto: foto ? { datos: foto } : null }, foto ? 'Subiendo foto y registrando…' : 'Registrando novedad…').then(function (n) {
           ST.novs.unshift(n); exito(n);
         }).catch(function (e) {
           if (e.code === 'DUPLICADO') return confirmar(e.message, 'Registrar de todas formas').then(function (si) { if (si) return enviar(true); });
@@ -384,7 +440,7 @@
     var v = $('#vista'); if (!v) return;
     var q = ST.comBuscar.toLowerCase();
     var lista = ST.novs.filter(GRUPOS_COM[ST.comFiltro].f).filter(function (n) {
-      return !q || (n.id + ' ' + n.dt + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0;
+      return !q || (n.id + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0;
     });
     v.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>Mis novedades</h2></div>' +
       '<div class="segmento">' + Object.keys(GRUPOS_COM).map(function (k) {
@@ -402,9 +458,9 @@
     return '<button class="nov ' + esc(n.tipo) + '" data-nov="' + esc(n.id) + '">' +
       (nuevo ? '<span class="nuevo punto-nuevo">Respuesta nueva</span>' : '') +
       '<div class="arriba"><span class="id">' + esc(n.id) + tagPrueba(n) + '</span>' + (nuevo ? '' : pill(n.estado)) + '</div>' +
-      '<div><span class="dt">' + esc(n.dt) + '</span> · ' + esc(n.nombreCliente || 'Sin cliente') + '</div>' +
+      '<div class="cli">' + clienteTxt(n) + (n.tieneFoto ? ' <span title="Tiene foto">📷</span>' : '') + '</div>' +
       '<div class="desc">' + esc(n.descripcion) + '</div>' +
-      '<div class="meta"><span>' + (n.tipo === 'ENTREGA' ? '🚚' : '💰') + ' ' + esc(n.motivo) + '</span><span>🕒 ' + fecha(n.fechaRegistro) + '</span>' +
+      '<div class="meta"><span>' + (ICONO[n.tipo] || '') + ' ' + esc(n.motivo) + '</span><span>🕒 ' + fecha(n.fechaRegistro) + '</span>' +
       (n.editada ? '<span class="marca-editada">Editada</span>' : '') + marcaResuelta(n) + '</div></button>';
   }
 
@@ -416,7 +472,6 @@
   }
   function bloqueDatos(n, staff) {
     return '<div class="tarjeta datos">' +
-      '<div><small>DT</small><span>' + esc(n.dt) + '</span></div>' +
       '<div><small>Tipo</small><span><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span></span></div>' +
       '<div><small>Motivo</small><span>' + esc(n.motivo) + '</span></div>' +
       '<div><small>Cliente</small><span>' + esc(n.nombreCliente || '—') + (n.codigoCliente ? ' · ' + esc(n.codigoCliente) : '') + '</span></div>' +
@@ -425,7 +480,16 @@
       (n.responsable ? '<div><small>Responsable</small><span>' + esc(n.responsable) + '</span></div>' : '') +
       '<div class="full"><small>Descripción</small><span class="texto-largo" style="font-weight:600">' + esc(n.descripcion) + '</span></div>' +
       (n.editada ? '<div class="full"><span class="marca-editada">✏️ Editada por el COM ' + n.ediciones + (n.ediciones === 1 ? ' vez' : ' veces') + ' · última: ' + fecha(n.fechaUltEdicion) + '</span></div>' : '') +
+      (n.tieneFoto ? '<div class="full"><small>Foto</small><div id="fotoBox"><button class="btn btn-linea btn-chico" id="verFoto">📷 Ver foto</button></div></div>' : '') +
       '</div>';
+  }
+  function bindFoto(c, n) {
+    var b = $('#verFoto', c); if (!b) return;
+    b.onclick = function () {
+      apiCarga('foto', { id: n.id }, 'Cargando foto…').then(function (src) {
+        $('#fotoBox', c).innerHTML = '<a href="' + src + '" target="_blank" rel="noopener" download="' + esc(n.id) + '.jpg"><img class="foto-nov" src="' + src + '" alt="Foto de la novedad ' + esc(n.id) + '"></a><div class="ayuda" style="font-size:12px;color:var(--gris)">Toca la foto para abrirla en grande.</div>';
+      }).catch(function (e) { toast(e.message, true); });
+    };
   }
   function bloqueRespuesta(n) {
     if (!n.respuesta) return '';
@@ -466,7 +530,7 @@
       (n.puedeEditar ? '<button class="btn btn-linea btn-bloque" id="bedit">✏️ Editar (disponible hasta ' + fecha(n.editableHasta) + ')</button>' : '') +
       bloqueHistorial(),
       function (c) {
-        cargarHistorial(c, n.id);
+        cargarHistorial(c, n.id); bindFoto(c, n);
         if (califica) {
           var val = null, ta = $('#ccal', c), bt = $('#bcal', c);
           $$('[data-r]', c).forEach(function (b) {
@@ -474,12 +538,11 @@
               val = b.dataset.r === 'si';
               $$('[data-r]', c).forEach(function (x) { x.classList.toggle('activo', x === b); });
               ta.classList.remove('oculto'); bt.classList.remove('oculto');
-              ta.placeholder = val ? 'Comentario (opcional)' : 'Cuéntanos qué faltó para resolverla *';
-              if (!val) ta.focus();
+              ta.placeholder = val ? 'Comentario (opcional)' : 'Comentario (opcional): ¿qué faltó?';
             };
           });
           bt.onclick = function () {
-            if (!val && ta.value.trim().length < 5) { toast('Cuéntanos qué faltó para resolver tu novedad.', true); ta.focus(); return; }
+            if (val === null) { toast('Responde si se resolvió: Sí o No.', true); return; }
             bt.disabled = true;
             apiCarga('calificar', { id: n.id, resuelta: val, comentario: ta.value }, 'Cerrando novedad…').then(function (r) {
               reemplazar(r); pintarBadge(); toast(val ? '¡Qué bien! La novedad quedó cerrada como resuelta.' : 'Gracias. Quedó registrado que no se resolvió.'); detalleCom(r.id); pintarListaNovs();
@@ -511,7 +574,7 @@
   };
   function inicioStaff() {
     var u = ST.user;
-    var area = u.rol === 'ADMIN' ? 'Administrador · todas las novedades' : u.rol === 'SAC' ? 'Servicio al Cliente · novedades de entrega' : 'Cartera · novedades de cartera';
+    var area = u.rol === 'ADMIN' ? 'Administración · todas las novedades' : u.rol === 'SAC' ? 'Servicio al Cliente · documentos y entrega' : 'Cartera · documentos y cartera';
     modoPortada(false);
     $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho vista-in" id="vista">' + cargando('Cargando novedades…') + '</main>';
     bindSalir();
@@ -523,69 +586,181 @@
     return pr.then(function (l) { ST.novs = l; pintarStaff(); }).catch(function (e) { toast(e.message, true); });
   }
   function promedio(arr) { return arr.length ? arr.reduce(function (a, b) { return a + b; }, 0) / arr.length : null; }
+  function diaBogota(d) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d)); }
+  var fmtDia = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
+  var COLOR_AREA = { ENTREGA: '#1747C9', CARTERA: '#C98A00', DOCUMENTOS: '#7C3AED' };
+  var NOMBRE_AREA = { ENTREGA: 'SAC · Entrega', CARTERA: 'Cartera', DOCUMENTOS: 'Documentos (ambas)' };
+
+  // Barras horizontales: cuántas novedades por área
+  function graficoAreas(base) {
+    var tipos = ['ENTREGA', 'CARTERA', 'DOCUMENTOS'];
+    var cuenta = {}; tipos.forEach(function (k) { cuenta[k] = 0; }); base.forEach(function (n) { if (cuenta[n.tipo] != null) cuenta[n.tipo]++; });
+    var max = Math.max(1, Math.max.apply(null, tipos.map(function (k) { return cuenta[k]; })));
+    return '<div class="graf tarjeta"><div class="graf-tit">Novedades por área</div><div class="barras">' + tipos.map(function (k) {
+      var pct = base.length ? Math.round(cuenta[k] * 100 / base.length) : 0;
+      return '<div class="barra-fila" title="' + NOMBRE_AREA[k] + ': ' + cuenta[k] + ' (' + pct + '%)"><span class="barra-lbl">' + ICONO[k] + ' ' + NOMBRE_AREA[k] + '</span>' +
+        '<span class="barra-pista"><span class="barra" style="width:' + (cuenta[k] / max * 100) + '%;background:' + COLOR_AREA[k] + '"></span></span>' +
+        '<span class="barra-val"><b>' + cuenta[k] + '</b> · ' + pct + '%</span></div>';
+    }).join('') + '</div></div>';
+  }
+
+  // Tendencia diaria (últimos 14 días): cargadas vs resueltas (confirmadas "Sí" por el COM)
+  function graficoTendencia(base) {
+    var D = 14, dias = [], hoy = Date.now();
+    for (var i = D - 1; i >= 0; i--) { var f = new Date(hoy - i * 864e5); dias.push({ k: diaBogota(f), f: f, c: 0, r: 0 }); }
+    var idx = {}; dias.forEach(function (d, i) { idx[d.k] = i; });
+    base.forEach(function (n) {
+      var a = idx[diaBogota(n.fechaRegistro)]; if (a != null) dias[a].c++;
+      if (n.resuelta === true && n.fechaCalif) { var b = idx[diaBogota(n.fechaCalif)]; if (b != null) dias[b].r++; }
+    });
+    var W = 640, H = 220, L = 34, R = 26, T = 14, B = 30;
+    var max = Math.max(2, Math.max.apply(null, dias.map(function (d) { return Math.max(d.c, d.r); })));
+    var paso = Math.ceil(max / 4); max = paso * 4;
+    function x(i) { return L + i * (W - L - R) / (D - 1); }
+    function y(v) { return T + (H - T - B) * (1 - v / max); }
+    var grid = '', ejeX = '', hit = '';
+    for (var g = 0; g <= max; g += paso) grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '" class="g-linea"/><text x="' + (L - 8) + '" y="' + (y(g) + 4) + '" class="g-txt" text-anchor="end">' + g + '</text>';
+    dias.forEach(function (d, i) {
+      if (i % 2 === (D - 1) % 2) ejeX += '<text x="' + x(i) + '" y="' + (H - 8) + '" class="g-txt" text-anchor="' + (i === D - 1 ? 'end' : 'middle') + '">' + fmtDia.format(d.f).replace('.', '') + '</text>';
+      var w = (W - L - R) / (D - 1);
+      hit += '<g class="g-dia"><rect x="' + (x(i) - w / 2) + '" y="' + T + '" width="' + w + '" height="' + (H - T - B) + '" fill="transparent"/>' +
+        '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="' + T + '" y2="' + (H - B) + '" class="g-cruz"/>' +
+        '<title>' + fmtDia.format(d.f) + ': ' + d.c + ' cargadas · ' + d.r + ' resueltas</title></g>';
+    });
+    function serie(k, cls) {
+      var pts = dias.map(function (d, i) { return x(i) + ',' + y(d[k]); }).join(' ');
+      return '<polyline points="' + pts + '" class="' + cls + '"/>' + dias.map(function (d, i) { return '<circle cx="' + x(i) + '" cy="' + y(d[k]) + '" r="4" class="' + cls + '-p"/>'; }).join('');
+    }
+    var totC = dias.reduce(function (a, d) { return a + d.c; }, 0), totR = dias.reduce(function (a, d) { return a + d.r; }, 0);
+    return '<div class="graf tarjeta"><div class="graf-tit">Tendencia diaria · últimos 14 días' +
+      '<span class="leyenda"><i style="background:#1747C9"></i>Cargadas (' + totC + ')<i style="background:#0F9D8A"></i>Resueltas (' + totR + ')</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" class="svg-tend" role="img" aria-label="Novedades cargadas y resueltas por día">' + grid + ejeX +
+      serie('c', 's-carg') + serie('r', 's-res') + hit + '</svg></div>';
+  }
+
   function pintarStaff() {
     var v = $('#vista'); if (!v) return;
     var admin = ST.user.rol === 'ADMIN';
-    // Las tarjetas y los contadores se recalculan según los filtros de unidad y tipo
-    var all = ST.novs.filter(function (n) { return (!ST.stUnidad || n.unidad === ST.stUnidad) && (!ST.stTipo || n.tipo === ST.stTipo); });
-    var filtroTxt = [ST.stUnidad || 'Todas las unidades', ST.stTipo ? (ST.stTipo === 'ENTREGA' ? 'De la entrega' : 'De cartera') : 'Todos los tipos'].join(' · ');
-    var pend = all.filter(GRUPOS_ST.pendientes.f);
-    var masVieja = pend.reduce(function (m, n) { return !m || n.fechaRegistro < m ? n.fechaRegistro : m; }, null);
-    var tResp = promedio(all.filter(function (n) { return n.hRespuesta != null; }).map(function (n) { return n.hRespuesta; }));
-    var cerr = all.filter(function (n) { return n.resuelta !== null; }), res = cerr.filter(function (n) { return n.resuelta; }).length;
-    var pctRes = cerr.length ? Math.round(res * 100 / cerr.length) : null;
+    var tiposRol = admin ? ['DOCUMENTOS', 'ENTREGA', 'CARTERA'] : (ST.cat.rolTipos && ST.cat.rolTipos[ST.user.rol]) || [];
+    // Base filtrada por unidad, COM y tipo: de aquí salen tarjetas, gráficos, contadores y tabla
+    var all = ST.novs.filter(function (n) {
+      return (!ST.stUnidad || n.unidad === ST.stUnidad) && (!ST.stCom || n.comCodigo === ST.stCom) && (!ST.stTipo || n.tipo === ST.stTipo);
+    });
     var q = ST.stBuscar.toLowerCase();
     var lista = all.filter(GRUPOS_ST[ST.stFiltro].f).filter(function (n) {
-      return (!q || (n.id + ' ' + n.dt + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.comCodigo + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0);
+      return (!q || (n.id + ' ' + n.nombreCliente + ' ' + n.codigoCliente + ' ' + n.comCodigo + ' ' + n.motivo + ' ' + n.descripcion).toLowerCase().indexOf(q) >= 0);
     });
-    // Los indicadores (análisis) solo los ve el Administrador
-    v.innerHTML = (!admin ? '' :
-      '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
-      '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
-      '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
-      '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro</span></div>' +
-      '<div class="kpi' + (pctRes !== null && pctRes < 80 ? ' alerta' : '') + '"><small>% Resueltas</small><b>' + (pctRes === null ? '—' : pctRes + '%') + '</b><span>' + res + ' de ' + cerr.length + ' cerradas por el COM</span></div>' +
-      '<div class="kpi"><small>Total</small><b>' + all.length + '</b><span>novedades registradas</span></div></div>') +
-      '<div class="segmento">' + Object.keys(GRUPOS_ST).map(function (k) {
+    var comsUnidad = ST.cat.coms.filter(function (c) { return !ST.stUnidad || c.unidad === ST.stUnidad; });
+    var selUnidad = '<select class="input" id="fu"><option value="">Todas las unidades</option>' + ST.cat.unidades.map(function (u) { return '<option' + (u === ST.stUnidad ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') + '</select>';
+    var selCom = '<select class="input" id="fc"><option value="">Todos los COM</option>' + comsUnidad.map(function (c) { return '<option value="' + esc(c.codigo) + '"' + (c.codigo === ST.stCom ? ' selected' : '') + '>' + esc(c.codigo + (c.nombre ? ' · ' + c.nombre : '')) + '</option>'; }).join('') + '</select>';
+    var selTipo = '<select class="input" id="ft"><option value="">Todos los tipos</option>' + tiposRol.map(function (k) { return '<option value="' + k + '"' + (ST.stTipo === k ? ' selected' : '') + '>' + ICONO[k] + ' ' + esc(ST.cat.tipos[k]) + '</option>'; }).join('') + '</select>';
+    var html = '';
+    if (admin) {
+      var pend = all.filter(GRUPOS_ST.pendientes.f);
+      var masVieja = pend.reduce(function (m, n) { return !m || n.fechaRegistro < m ? n.fechaRegistro : m; }, null);
+      var tResp = promedio(all.filter(function (n) { return n.hRespuesta != null; }).map(function (n) { return n.hRespuesta; }));
+      var cerr = all.filter(function (n) { return n.resuelta !== null; }), res = cerr.filter(function (n) { return n.resuelta; }).length;
+      var pctRes = cerr.length ? Math.round(res * 100 / cerr.length) : null;
+      var hace7 = Date.now() - 7 * 864e5;
+      var carg7 = all.filter(function (n) { return new Date(n.fechaRegistro) >= hace7; }).length;
+      var res7 = all.filter(function (n) { return n.resuelta === true && n.fechaCalif && new Date(n.fechaCalif) >= hace7; }).length;
+      var cta = function (k) { return all.filter(function (n) { return n.tipo === k; }).length; };
+      var filtroTxt = [ST.stUnidad || 'Todas las unidades', ST.stCom || 'Todos los COM', ST.stTipo ? ST.cat.tipos[ST.stTipo] : 'Todos los tipos'].join(' · ');
+      html += '<div class="filtros filtros-admin">' + selUnidad + selCom + selTipo +
+        '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>' +
+        '<button class="btn btn-linea btn-chico" id="bing">👥 Ingresos</button>' +
+        '<button class="btn btn-linea btn-chico" id="bclv">🔑 Claves de canal</button>' +
+        '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
+        (ST.novs.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '<button class="btn btn-linea btn-chico" id="bcp">🧪 Cargar datos de prueba</button>') + '</div>' +
+        '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
+        '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
+        '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
+        '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro</span></div>' +
+        '<div class="kpi' + (pctRes !== null && pctRes < 80 ? ' alerta' : '') + '"><small>% Resueltas</small><b>' + (pctRes === null ? '—' : pctRes + '%') + '</b><span>' + res + ' de ' + cerr.length + ' cerradas por el COM</span></div>' +
+        '<div class="kpi"><small>Total</small><b>' + all.length + '</b><span>novedades registradas</span></div>' +
+        '<div class="kpi kpi-area"><small>Por área</small><div class="area-fila"><span><i style="background:#1747C9"></i>SAC</span><b>' + cta('ENTREGA') + '</b></div>' +
+          '<div class="area-fila"><span><i style="background:#C98A00"></i>Cartera</span><b>' + cta('CARTERA') + '</b></div>' +
+          '<div class="area-fila"><span><i style="background:#7C3AED"></i>Documentos</span><b>' + cta('DOCUMENTOS') + '</b></div></div>' +
+        '<div class="kpi"><small>Última semana</small><b>' + carg7 + ' <em>vs</em> ' + res7 + '</b><span>cargadas vs resueltas (7 días)</span></div></div>' +
+        '<div class="graficos">' + graficoAreas(all) + graficoTendencia(all) + '</div>';
+    }
+    html += '<div class="segmento">' + Object.keys(GRUPOS_ST).map(function (k) {
         return '<button data-g="' + k + '" class="' + (ST.stFiltro === k ? 'activo' : '') + '">' + GRUPOS_ST[k].t + '<span class="n">' + all.filter(GRUPOS_ST[k].f).length + '</span></button>';
       }).join('') + '</div>' +
-      '<div class="filtros"><input class="input" id="bst" placeholder="🔎 Buscar por NOV, DT, cliente, COM…" value="' + esc(ST.stBuscar) + '">' +
-      '<select class="input" id="fu"><option value="">Todas las unidades</option>' + ST.cat.unidades.map(function (u) { return '<option' + (u === ST.stUnidad ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') + '</select>' +
-      (admin ? '<select class="input" id="ft"><option value="">Todos los tipos</option><option value="ENTREGA"' + (ST.stTipo === 'ENTREGA' ? ' selected' : '') + '>De la entrega</option><option value="CARTERA"' + (ST.stTipo === 'CARTERA' ? ' selected' : '') + '>De cartera</option></select>' : '') +
-      '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>' +
-      (admin ? '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
-        (all.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '<button class="btn btn-linea btn-chico" id="bcp">🧪 Cargar datos de prueba</button>') : '') + '</div>' +
-      (lista.length ? '<div class="tabla-wrap"><table><thead><tr><th>Novedad</th><th>DT / Cliente</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
+      '<div class="filtros"><input class="input" id="bst" placeholder="🔎 Buscar por NOV, cliente, COM, motivo…" value="' + esc(ST.stBuscar) + '">' +
+      (admin ? '' : selUnidad + selTipo + '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>') + '</div>' +
+      (lista.length ? '<div class="tabla-wrap"><table><thead><tr><th>Novedad</th><th>Cliente</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
         lista.map(filaStaff).join('') + '</tbody></table></div>' :
         '<div class="vacio tarjeta"><img src="assets/chigui.webp" alt=""><b>¡Todo al día!</b>No hay novedades en esta sección.</div>');
+    v.innerHTML = html;
     $$('[data-g]').forEach(function (b) { b.onclick = function () { ST.stFiltro = b.dataset.g; pintarStaff(); }; });
     $('#bst').oninput = function (e) { ST.stBuscar = e.target.value; var p = e.target.selectionStart; pintarStaff(); var nb = $('#bst'); nb.focus(); nb.setSelectionRange(p, p); };
-    $('#fu').onchange = function (e) { ST.stUnidad = e.target.value; pintarStaff(); };
+    $('#fu').onchange = function (e) {
+      ST.stUnidad = e.target.value;
+      if (ST.stCom && !ST.cat.coms.some(function (c) { return c.codigo === ST.stCom && (!ST.stUnidad || c.unidad === ST.stUnidad); })) ST.stCom = '';
+      pintarStaff();
+    };
+    $('#ft').onchange = function (e) { ST.stTipo = e.target.value; pintarStaff(); };
+    $('#brf').onclick = function () { refrescarStaff(true); };
     if (admin) {
-      $('#ft').onchange = function (e) { ST.stTipo = e.target.value; pintarStaff(); }; $('#bcsv').onclick = exportarCSV;
+      $('#fc').onchange = function (e) { ST.stCom = e.target.value; pintarStaff(); };
+      $('#bcsv').onclick = exportarCSV;
+      $('#bing').onclick = verIngresos;
+      $('#bclv').onclick = clavesCanal;
       var bcp = $('#bcp'), bbp = $('#bbp');
       if (bcp) bcp.onclick = function () {
-        confirmar('Se van a crear 15 novedades de prueba en las 4 unidades, con COM y clientes reales y en todos los estados. Los COM las verán en "Mis novedades" hasta que las borres.', 'Cargar datos de prueba').then(function (si) {
+        confirmar('Se van a crear 15 novedades de prueba en las 4 unidades, con COM y clientes reales, en todos los estados y con los 3 tipos. Los COM las verán en "Mis novedades" hasta que las borres.', 'Cargar datos de prueba').then(function (si) {
           if (!si) return;
           apiCarga('cargarPrueba', null, 'Cargando datos de prueba…').then(function (n) { toast(n + ' novedades de prueba cargadas.'); ST.stFiltro = 'todas'; refrescarStaff(true); }).catch(function (e) { toast(e.message, true); });
         });
       };
       if (bbp) bbp.onclick = function () {
-        var n = all.filter(function (x) { return x.prueba; }).length;
+        var n = ST.novs.filter(function (x) { return x.prueba; }).length;
         confirmar('Se van a borrar las ' + n + ' novedades marcadas como PRUEBA y su historial. Las novedades reales no se tocan. Esta acción no se puede deshacer.', 'Sí, borrar datos de prueba').then(function (si) {
           if (!si) return;
           apiCarga('borrarPrueba', null, 'Borrando datos de prueba…').then(function (c) { toast(c + ' novedades de prueba borradas.'); refrescarStaff(true); }).catch(function (e) { toast(e.message, true); });
         });
       };
     }
-    $('#brf').onclick = function () { refrescarStaff(true); };
     $$('[data-nov]').forEach(function (tr) { tr.onclick = function () { detalleStaff(tr.dataset.nov); }; });
+  }
+
+  // Control de ingresos (solo Admin)
+  function verIngresos() {
+    apiCarga('ingresos', null, 'Cargando ingresos…').then(function (l) {
+      abrirModal('<h3>👥 Control de ingresos</h3>',
+        '<p class="ayuda" style="margin:0;color:var(--gris)">Últimos ' + l.length + ' intentos de ingreso (exitosos y fallidos).</p>' +
+        '<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Perfil</th><th>Canal / usuario</th><th>Dispositivo</th><th>Resultado</th></tr></thead><tbody>' +
+        l.map(function (i) {
+          var ok = i.resultado === 'OK';
+          return '<tr><td>' + fecha(i.fecha) + '</td><td>' + esc(i.perfil) + '</td><td><b>' + esc(i.usuario || '—') + '</b><div class="sub">' + esc(i.unidad) + '</div></td><td class="sub">' + esc(i.dispositivo) + '</td>' +
+            '<td><span class="res ' + (ok ? 'si' : 'no') + '">' + (ok ? '✓ Ingresó' : '✗ ' + esc(i.resultado)) + '</span></td></tr>';
+        }).join('') + '</tbody></table></div>');
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  // Claves por canal (solo Admin)
+  function clavesCanal() {
+    apiCarga('canales', null, 'Cargando canales…').then(function (l) {
+      abrirModal('<h3>🔑 Claves de canal</h3>',
+        '<p class="ayuda" style="margin:0;color:var(--gris)">Cada canal tiene una clave que deben escribir sus COM para ingresar. Cámbiala cuando alguien deje el canal.</p>' +
+        l.map(function (c) {
+          return '<div class="tarjeta canal-fila"><div><b>' + esc(c.unidad) + '</b><div class="sub">' + (c.configurado ? '✓ Clave configurada' : '⚠ Sin clave: sus COM no pueden ingresar') + '</div></div>' +
+            '<input class="input" type="text" placeholder="Nueva clave" data-cv="' + esc(c.unidad) + '" autocomplete="off"><button class="btn btn-oro btn-chico" data-cg="' + esc(c.unidad) + '">Guardar</button></div>';
+        }).join(''), function (m) {
+        $$('[data-cg]', m).forEach(function (b) {
+          b.onclick = function () {
+            var u = b.dataset.cg, inp = $$('[data-cv]', m).filter(function (x) { return x.dataset.cv === u; })[0];
+            apiCarga('claveCanal', { unidad: u, clave: inp.value }, 'Guardando clave…').then(function () { toast('Clave de ' + u + ' actualizada.'); clavesCanal(); }).catch(function (e) { toast(e.message, true); });
+          };
+        });
+      });
+    }).catch(function (e) { toast(e.message, true); });
   }
   function filaStaff(n) {
     var abierta = n.estado === E.REG || n.estado === E.REV;
     var t = abierta ? (Date.now() - new Date(n.fechaRegistro)) / 36e5 : n.hRespuesta;
     return '<tr class="fila" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
-      '<td><b style="color:var(--azul)">' + esc(n.dt) + '</b><div class="sub">' + esc(n.nombreCliente || '—') + '</div></td>' +
+      '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub">' + esc(n.codigoCliente || 'sin código') + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
       '<td>' + pill(n.estado) + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
@@ -603,10 +778,10 @@
       bloqueHistorial() +
       (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : ''),
       function (c) {
-        cargarHistorial(c, n.id);
+        cargarHistorial(c, n.id); bindFoto(c, n);
         var be = $('#belim', c);
         if (be) be.onclick = function () {
-          confirmar('¿Eliminar ' + n.id + ' (' + n.dt + ')? Desaparece de la app para todos y no se puede deshacer. En el historial queda registrado quién la eliminó.', 'Sí, eliminar').then(function (si) {
+          confirmar('¿Eliminar ' + n.id + ' (' + (n.nombreCliente || n.codigoCliente) + ')? Desaparece de la app para todos y no se puede deshacer. En el historial queda registrado quién la eliminó.', 'Sí, eliminar').then(function (si) {
             if (!si) { detalleStaff(n.id); return; }
             apiCarga('eliminar', { id: n.id }, 'Eliminando novedad…').then(function () {
               ST.novs = ST.novs.filter(function (x) { return x.id !== n.id; }); pintarStaff(); toast(n.id + ' eliminada.');

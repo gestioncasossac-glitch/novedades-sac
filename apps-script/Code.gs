@@ -7,23 +7,26 @@
  */
 var NovCore = (function () {
   var E = { REG: 'Registrada', REV: 'En revisión', RES: 'Respondida', CER: 'Cerrada' };
-  var TIPOS = { ENTREGA: 'De la entrega', CARTERA: 'De cartera' };
+  // Orden de los tipos = orden en pantalla (Documentos primero por ser sensible)
+  var TIPOS = { DOCUMENTOS: 'Documentos', ENTREGA: 'De la entrega', CARTERA: 'De cartera' };
   var MOTIVOS = {
+    DOCUMENTOS: ['Factura no entregada', 'Factura con error', 'Remisión o soporte faltante', 'Firma o sello faltante', 'Documento extraviado', 'Otro'],
     ENTREGA: ['Entrega incompleta', 'Faltante de producto', 'Producto averiado', 'Producto cambiado', 'Pedido no entregado', 'Otro'],
-    CARTERA: ['Saldo no reconocido', 'Cobro de envase', 'Factura ya pagada', 'Pérdida de descuento', 'Bono perdido', 'Otro']
+    CARTERA: ['Saldo no reconocido', 'Cobro de envase', 'Factura ya pagada', 'Pago de crédito', 'Pérdida de descuento', 'Bono perdido', 'Otro']
   };
-  var ROL_TIPO = { SAC: 'ENTREGA', CARTERA: 'CARTERA' }; // qué tipo atiende cada rol
-  var EDIT_HORAS = 24;
-  var DT_REGEX = /^[A-Z0-9][A-Z0-9-]{3,19}$/; // ajustar cuando se confirme el formato del DT
+  var ROL_TIPOS = { SAC: ['ENTREGA', 'DOCUMENTOS'], CARTERA: ['CARTERA', 'DOCUMENTOS'] }; // qué tipos atiende cada rol
+  var EDIT_HORAS = 6; // el COM edita solo mientras está Registrada y dentro de estas horas
 
   var COLS = {
     Novedades: ['id', 'fechaRegistro', 'unidad', 'comCodigo', 'comZona', 'comNombre', 'dt', 'codigoCliente', 'nombreCliente',
       'tipo', 'motivo', 'descripcion', 'estado', 'responsable', 'fechaToma', 'respuesta', 'fechaRespuesta',
-      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba'],
+      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba', 'fotoId'],
     Historial: ['fecha', 'id', 'actor', 'accion', 'detalle'],
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
-    Clientes: ['codigo', 'nombre', 'unidad', 'comCodigo']
+    Clientes: ['codigo', 'nombre', 'unidad', 'comCodigo'],
+    Canales: ['unidad', 'claveHash', 'claveNueva', 'activo'],
+    Ingresos: ['fecha', 'perfil', 'unidad', 'usuario', 'dispositivo', 'resultado']
   };
 
   function err(msg, code) { var e = new Error(msg); e.code = code || 'ERROR'; return e; }
@@ -48,10 +51,13 @@ var NovCore = (function () {
       if (!n) throw err('No se encontró la novedad ' + id + '.');
       return n;
     }
-    function puedeVerStaff(u, n) { return u.rol === 'ADMIN' || ROL_TIPO[u.rol] === n.tipo; }
+    function puedeVerStaff(u, n) { return u.rol === 'ADMIN' || (ROL_TIPOS[u.rol] || []).indexOf(n.tipo) >= 0; }
+    function ingreso(perfil, unidad, usuario, disp, resultado) {
+      S.append('Ingresos', { fecha: iso(), perfil: perfil, unidad: unidad || '', usuario: usuario || '', dispositivo: s(disp).slice(0, 160), resultado: resultado });
+    }
     function editableHasta(n) { return new Date(new Date(n.fechaRegistro).getTime() + EDIT_HORAS * 36e5).toISOString(); }
     function puedeEditar(n) {
-      return (n.estado === E.REG || n.estado === E.REV) && S.now() < new Date(editableHasta(n));
+      return n.estado === E.REG && S.now() < new Date(editableHasta(n));
     }
     function decorar(n) {
       var o = {}; for (var k in n) o[k] = n[k];
@@ -63,20 +69,20 @@ var NovCore = (function () {
       o.editada = s(n.editada) === 'SI';
       o.leidoCom = s(n.leidoCom) === 'SI';
       o.prueba = s(n.prueba) === 'SI';
+      o.tieneFoto = !!s(n.fotoId);
       o.hToma = n.fechaToma ? horasEntre(n.fechaRegistro, n.fechaToma) : null;
       o.hRespuesta = n.fechaRespuesta ? horasEntre(n.fechaRegistro, n.fechaRespuesta) : null;
       return o;
     }
     function validarNovedad(d) {
-      var dt = s(d.dt).toUpperCase().replace(/\s+/g, '');
-      if (!DT_REGEX.test(dt)) throw err('El DT no tiene un formato válido (solo letras, números y guiones, 4 a 20 caracteres).', 'VALIDACION');
+      var cod = s(d.codigoCliente).replace(/\D/g, ''), nom = s(d.nombreCliente).slice(0, 120);
+      if (!cod && !nom) throw err('Escribe el código o el nombre del cliente.', 'VALIDACION');
       if (!TIPOS[d.tipo]) throw err('Selecciona el tipo de novedad.', 'VALIDACION');
       if (MOTIVOS[d.tipo].indexOf(d.motivo) < 0) throw err('Selecciona el motivo de la novedad.', 'VALIDACION');
       var desc = s(d.descripcion);
       if (desc.length < 10) throw err('Describe la novedad con un poco más de detalle (mínimo 10 caracteres).', 'VALIDACION');
       if (desc.length > 2000) throw err('La descripción es muy larga (máximo 2000 caracteres).', 'VALIDACION');
-      return { dt: dt, codigoCliente: s(d.codigoCliente), nombreCliente: s(d.nombreCliente).slice(0, 120),
-        tipo: d.tipo, motivo: d.motivo, descripcion: desc };
+      return { codigoCliente: cod, nombreCliente: nom, tipo: d.tipo, motivo: d.motivo, descripcion: desc };
     }
     function siguienteId() {
       var max = 0;
@@ -91,32 +97,46 @@ var NovCore = (function () {
         return { unidad: s(c.unidad), codigo: s(c.codigo), zona: s(c.zona), nombre: s(c.nombre) };
       });
       var unidades = []; coms.forEach(function (c) { if (unidades.indexOf(c.unidad) < 0) unidades.push(c.unidad); });
-      return { unidades: unidades.sort(), coms: coms, tipos: TIPOS, motivos: MOTIVOS, editHoras: EDIT_HORAS, estados: E };
+      return { unidades: unidades.sort(), coms: coms, tipos: TIPOS, motivos: MOTIVOS, editHoras: EDIT_HORAS, estados: E, rolTipos: ROL_TIPOS };
     };
 
-    // Los COM ingresan sin clave: eligen unidad y código (decisión del negocio).
+    // Cada canal (unidad) tiene su clave. El COM escribe la clave de su canal y luego elige su COM.
+    function validarCanal(unidad, clave, disp, quien) {
+      var c = S.find('Canales', 'unidad', unidad);
+      if (!c || !activo(c)) { ingreso('COM', unidad, quien, disp, 'Canal sin clave'); throw err('Este canal no tiene clave configurada. Avisa al administrador.', 'AUTH'); }
+      var h = S.hash('canal|' + unidad + '|' + clave);
+      if (s(c.claveNueva)) {
+        if (clave !== s(c.claveNueva)) { ingreso('COM', unidad, quien, disp, 'Clave incorrecta'); throw err('Clave del canal incorrecta.', 'AUTH'); }
+        S.update('Canales', 'unidad', unidad, { claveHash: h, claveNueva: '' });
+      } else if (s(c.claveHash) !== h) { ingreso('COM', unidad, quien, disp, 'Clave incorrecta'); throw err('Clave del canal incorrecta.', 'AUTH'); }
+    }
+    A.verificarCanal = function (req) { validarCanal(s(req.unidad), s(req.clave), req.dispositivo, ''); return true; };
     A.loginCom = function (req) {
-      var codigo = s(req.codigo);
+      var codigo = s(req.codigo), unidad = s(req.unidad);
       var c = S.find('COMs', 'codigo', codigo);
       if (!c || !activo(c)) throw err('COM no encontrado o inactivo.');
+      if (s(c.unidad) !== unidad) throw err('Ese COM no pertenece al canal ' + unidad + '.', 'PERMISO');
+      validarCanal(unidad, s(req.clave), req.dispositivo, codigo);
       var u = { rol: 'COM', codigo: codigo, unidad: s(c.unidad), zona: s(c.zona), nombre: s(c.nombre) };
       var t = S.newToken(); S.sessPut(t, u);
+      ingreso('COM', unidad, codigo, req.dispositivo, 'OK');
       return { token: t, usuario: u };
     };
 
     A.loginStaff = function (req) {
       var usuario = s(req.usuario).toLowerCase(), clave = s(req.clave);
       var r = S.find('Usuarios', 'usuario', usuario);
-      if (!r || !activo(r)) throw err('Usuario o clave incorrectos.', 'AUTH');
+      if (!r || !activo(r)) { ingreso('STAFF', '', usuario, req.dispositivo, 'Usuario inválido'); throw err('Usuario o clave incorrectos.', 'AUTH'); }
       var h = S.hash('staff|' + usuario + '|' + clave);
       if (s(r.claveNueva)) {
-        if (clave !== s(r.claveNueva)) throw err('Usuario o clave incorrectos.', 'AUTH');
+        if (clave !== s(r.claveNueva)) { ingreso(s(r.rol), '', usuario, req.dispositivo, 'Clave incorrecta'); throw err('Clave incorrecta.', 'AUTH'); }
         S.update('Usuarios', 'usuario', usuario, { claveHash: h, claveNueva: '' });
-      } else if (s(r.claveHash) !== h) throw err('Usuario o clave incorrectos.', 'AUTH');
+      } else if (s(r.claveHash) !== h) { ingreso(s(r.rol), '', usuario, req.dispositivo, 'Clave incorrecta'); throw err('Clave incorrecta.', 'AUTH'); }
       var rol = s(r.rol).toUpperCase();
       if (['SAC', 'CARTERA', 'ADMIN'].indexOf(rol) < 0) throw err('El usuario no tiene un rol válido.');
       var u = { rol: rol, usuario: usuario, nombre: s(r.nombre) || usuario };
       var t = S.newToken(); S.sessPut(t, u);
+      ingreso(rol, '', usuario, req.dispositivo, 'OK');
       return { token: t, usuario: u };
     };
 
@@ -131,19 +151,21 @@ var NovCore = (function () {
     A.crear = function (req) {
       var u = sesion(req, ['COM']);
       var d = validarNovedad(req.datos || {});
-      var abiertas = S.all('Novedades').filter(function (n) { return s(n.dt) === d.dt && n.estado !== E.CER; });
+      // Aviso de posible duplicado: mismo cliente y mismo tipo con una novedad aún abierta
+      var abiertas = !d.codigoCliente ? [] : S.all('Novedades').filter(function (n) { return s(n.codigoCliente) === d.codigoCliente && n.tipo === d.tipo && n.estado !== E.CER; });
       if (abiertas.length && !req.confirmarDuplicado) {
-        var e = err('Ya existe una novedad abierta para el DT ' + d.dt + ' (' + abiertas.map(function (n) { return n.id; }).join(', ') + '). ¿Quieres registrarla de todas formas?', 'DUPLICADO');
-        throw e;
+        throw err('Este cliente ya tiene una novedad ' + TIPOS[d.tipo] + ' abierta (' + abiertas.map(function (n) { return n.id; }).join(', ') + '). ¿Quieres registrarla de todas formas?', 'DUPLICADO');
       }
+      var nuevoId = siguienteId(), fotoId = '';
+      if (req.foto && req.foto.datos) fotoId = S.saveFoto(nuevoId, req.foto.datos);
       var n = {
-        id: siguienteId(), fechaRegistro: iso(), unidad: u.unidad, comCodigo: u.codigo, comZona: u.zona, comNombre: u.nombre,
-        dt: d.dt, codigoCliente: d.codigoCliente, nombreCliente: d.nombreCliente, tipo: d.tipo, motivo: d.motivo,
+        id: nuevoId, fechaRegistro: iso(), unidad: u.unidad, comCodigo: u.codigo, comZona: u.zona, comNombre: u.nombre,
+        dt: '', codigoCliente: d.codigoCliente, nombreCliente: d.nombreCliente, tipo: d.tipo, motivo: d.motivo,
         descripcion: d.descripcion, estado: E.REG, responsable: '', fechaToma: '', respuesta: '', fechaRespuesta: '',
-        resuelta: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI', prueba: ''
+        resuelta: '', comentarioCalif: '', fechaCalif: '', editada: '', ediciones: '0', fechaUltEdicion: '', leidoCom: 'SI', prueba: '', fotoId: fotoId
       };
       S.append('Novedades', n);
-      log(n.id, nombreActor(u), 'Registrada', TIPOS[n.tipo] + ' · ' + n.motivo + (abiertas.length ? ' · registrada pese a duplicado' : ''));
+      log(n.id, nombreActor(u), 'Registrada', TIPOS[n.tipo] + ' · ' + n.motivo + (fotoId ? ' · con foto' : '') + (abiertas.length ? ' · registrada pese a duplicado' : ''));
       return decorar(n);
     };
 
@@ -157,14 +179,13 @@ var NovCore = (function () {
       var u = sesion(req, ['COM']);
       var n = getNov(req.id);
       if (s(n.comCodigo) !== u.codigo) throw err('Solo puedes editar tus novedades.', 'PERMISO');
-      if (!puedeEditar(n)) throw err('Esta novedad ya no se puede editar (pasaron ' + EDIT_HORAS + ' h o ya fue respondida).', 'BLOQUEADA');
+      if (!puedeEditar(n)) throw err('Esta novedad ya no se puede editar: pasaron ' + EDIT_HORAS + ' h o ya está en revisión.', 'BLOQUEADA');
       var d = validarNovedad(req.datos || {});
       var cambios = [], patch = {};
-      ['dt', 'codigoCliente', 'nombreCliente', 'tipo', 'motivo', 'descripcion'].forEach(function (k) {
+      ['codigoCliente', 'nombreCliente', 'tipo', 'motivo', 'descripcion'].forEach(function (k) {
         if (s(n[k]) !== d[k]) { patch[k] = d[k]; cambios.push(k + ': "' + s(n[k]).slice(0, 60) + '" → "' + d[k].slice(0, 60) + '"'); }
       });
       if (!cambios.length) return decorar(n);
-      if (patch.tipo && n.estado === E.REV) { patch.estado = E.REG; patch.responsable = ''; patch.fechaToma = ''; }
       patch.editada = 'SI'; patch.ediciones = String(Number(n.ediciones || 0) + 1); patch.fechaUltEdicion = iso();
       S.update('Novedades', 'id', n.id, patch);
       log(n.id, nombreActor(u), 'Editada por el COM', cambios.join(' | '));
@@ -188,7 +209,6 @@ var NovCore = (function () {
       if (n.estado !== E.RES) throw err('Solo se pueden cerrar novedades respondidas.');
       if (req.resuelta !== true && req.resuelta !== false) throw err('Indica si tu novedad quedó resuelta.', 'VALIDACION');
       var com = s(req.comentario).slice(0, 500);
-      if (!req.resuelta && com.length < 5) throw err('Cuéntanos qué faltó para resolver tu novedad.', 'VALIDACION');
       var patch = { resuelta: req.resuelta ? 'SI' : 'NO', comentarioCalif: com, fechaCalif: iso(), estado: E.CER, leidoCom: 'SI' };
       S.update('Novedades', 'id', n.id, patch);
       log(n.id, nombreActor(u), req.resuelta ? 'Cerrada · Resuelta' : 'Cerrada · No resuelta', com);
@@ -238,12 +258,43 @@ var NovCore = (function () {
         .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
     };
 
+    /* ---------- Fotos: solo el COM dueño, el área que la atiende y el Admin ---------- */
+    A.foto = function (req) {
+      var u = sesion(req);
+      var n = getNov(req.id);
+      if (u.rol === 'COM' ? s(n.comCodigo) !== u.codigo : !puedeVerStaff(u, n)) throw err('No permitido.', 'PERMISO');
+      if (!s(n.fotoId)) throw err('Esta novedad no tiene foto.');
+      return S.getFoto(s(n.fotoId));
+    };
+
+    /* ---------- Control de ingresos y claves de canal (Admin) ---------- */
+    A.ingresos = function (req) {
+      sesion(req, ['ADMIN']);
+      return S.all('Ingresos').sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; }).slice(0, 300);
+    };
+    A.canales = function (req) {
+      sesion(req, ['ADMIN']);
+      var conf = {}; S.all('Canales').forEach(function (c) { conf[s(c.unidad)] = !!(s(c.claveHash) || s(c.claveNueva)) && activo(c); });
+      return A.catalogo().unidades.map(function (u) { return { unidad: u, configurado: !!conf[u] }; });
+    };
+    A.claveCanal = function (req) {
+      var u = sesion(req, ['ADMIN']);
+      var unidad = s(req.unidad), clave = s(req.clave);
+      if (A.catalogo().unidades.indexOf(unidad) < 0) throw err('Canal no válido.');
+      if (clave.length < 4) throw err('La clave debe tener al menos 4 caracteres.', 'VALIDACION');
+      var h = S.hash('canal|' + unidad + '|' + clave);
+      if (S.find('Canales', 'unidad', unidad)) S.update('Canales', 'unidad', unidad, { claveHash: h, claveNueva: '', activo: 'SI' });
+      else S.append('Canales', { unidad: unidad, claveHash: h, claveNueva: '', activo: 'SI' });
+      log('', nombreActor(u), 'Clave de canal actualizada', unidad);
+      return true;
+    };
+
     /* ---------- Administración: eliminar y datos de prueba ---------- */
     A.eliminar = function (req) {
       var u = sesion(req, ['ADMIN']);
       var n = getNov(req.id);
       S.removeWhere('Novedades', function (x) { return s(x.id) === n.id; });
-      log(n.id, nombreActor(u), 'Eliminada', n.dt + ' · ' + (TIPOS[n.tipo] || n.tipo) + ' · ' + n.motivo + ' · COM ' + n.comCodigo);
+      log(n.id, nombreActor(u), 'Eliminada', (n.nombreCliente || n.codigoCliente) + ' · ' + (TIPOS[n.tipo] || n.tipo) + ' · ' + n.motivo + ' · COM ' + n.comCodigo);
       return true;
     };
 
@@ -269,21 +320,21 @@ var NovCore = (function () {
       S.all('Clientes').forEach(function (c) { var k = s(c.comCodigo); if (!clientes[k]) clientes[k] = []; if (clientes[k].length < 3) clientes[k].push(c); });
       var ahora = S.now().getTime();
       function f(h) { return h == null ? '' : new Date(ahora - h * 36e5).toISOString(); }
-      var RESP = { ENTREGA: 'Servicio al Cliente', CARTERA: 'Cartera' };
+      var RESP = { ENTREGA: 'Servicio al Cliente', CARTERA: 'Cartera', DOCUMENTOS: 'Servicio al Cliente' };
       // [tipo, motivo, estado, hRegistro, hToma, hRespuesta, hCierre, resuelta, editada, descripción, respuesta, comentario]
       var P = [
-        ['ENTREGA', 'Faltante de producto', E.REG, 2, null, null, null, '', 0, 'Faltaron 2 canastas de Águila 330 ml. El cliente recibió y dejó la observación en el remisorio.'],
+        ['DOCUMENTOS', 'Factura no entregada', E.REG, 2, null, null, null, '', 0, 'El cliente no recibió la factura física del pedido y la necesita para su contabilidad.'],
         ['CARTERA', 'Cobro de envase', E.REG, 30, null, null, null, '', 0, 'Al cliente le cobran 3 canastas de envase que ya devolvió en la entrega anterior.'],
         ['ENTREGA', 'Pedido no entregado', E.REG, 50, null, null, null, '', 0, 'El pedido no llegó. El cliente dice que el camión no pasó y el sistema lo muestra como entregado.'],
-        ['ENTREGA', 'Producto averiado', E.REV, 5, 3, null, null, '', 0, 'Llegaron 6 botellas de Club Colombia rotas dentro de la canasta. Se dejaron aparte para recogerlas.'],
+        ['DOCUMENTOS', 'Factura con error', E.REV, 5, 3, null, null, '', 0, 'La factura salió con el NIT equivocado y el cliente no la puede radicar.'],
         ['CARTERA', 'Factura ya pagada', E.REV, 26, 20, null, null, '', 1, 'El cliente pagó la factura por transferencia el lunes y le sigue apareciendo pendiente. Tiene el soporte.'],
         ['ENTREGA', 'Entrega incompleta', E.RES, 28, 26, 22, null, '', 0, 'Faltó la referencia Pony Malta 1.5 L completa. El conductor dice que no venía en el cargue.', 'Se confirmó el faltante en el cargue. La reposición sale en la ruta de mañana en la mañana.'],
-        ['CARTERA', 'Bono perdido', E.RES, 10, 9, 6, null, '', 0, 'El cliente tenía un bono de temporada y no se le aplicó en el último pedido.', 'Se validó el bono y se aplicará como nota crédito en la próxima factura.'],
+        ['CARTERA', 'Pago de crédito', E.RES, 10, 9, 6, null, '', 0, 'El cliente abonó a su crédito y el pago no se ve reflejado en el estado de cuenta.', 'Se aplicó el abono al crédito. El saldo ya está actualizado.'],
         ['ENTREGA', 'Producto averiado', E.RES, 40, 38, 30, null, '', 0, 'Una paca de Costeña lata llegó con varias latas golpeadas y derramadas.', 'Se generó la devolución de 12 latas y se reponen en la siguiente visita.'],
         ['ENTREGA', 'Faltante de producto', E.CER, 96, 95, 92, 72, 'SI', 0, 'Faltó una canasta de Póker. El cliente la tenía en el pedido y no llegó.', 'Se repuso la canasta en la ruta del día siguiente.', '¡Gracias, ya me llegó!'],
         ['CARTERA', 'Pérdida de descuento', E.CER, 80, 75, 50, 30, 'SI', 0, 'El cliente pagó a tiempo pero no le reconocieron el descuento por pronto pago.', 'Se reconoció el descuento con nota crédito.', ''],
         ['CARTERA', 'Saldo no reconocido', E.CER, 120, 100, 70, 48, 'NO', 0, 'Al cliente le aparece un saldo que no reconoce de hace dos meses.', 'El saldo corresponde a la factura de septiembre que no tiene pago registrado.', 'El cliente tiene el recibo de pago, todavía no está resuelto.'],
-        ['ENTREGA', 'Producto cambiado', E.CER, 70, 68, 60, 50, 'SI', 1, 'Pidió Águila Light y le llegó Águila original. El cliente aceptó el producto mientras se resuelve.', 'Se hizo el cambio de producto en la siguiente visita sin costo.', ''],
+        ['DOCUMENTOS', 'Remisión o soporte faltante', E.CER, 70, 68, 60, 50, 'SI', 1, 'Falta la remisión firmada del pedido de la semana pasada.', 'Se envió copia de la remisión firmada al cliente.', ''],
         ['ENTREGA', 'Entrega incompleta', E.CER, 60, 58, 40, 20, 'NO', 0, 'Faltaron 4 pacas de agua Zalva del pedido.', 'Se programó la reposición.', 'La reposición no llegó en la fecha programada.'],
         ['CARTERA', 'Cobro de envase', E.CER, 140, 130, 110, 100, 'SI', 0, 'Le cobraron envase de 2 canastas que estaban en préstamo autorizado.', 'Se anuló el cobro del envase.', 'Perfecto.'],
         ['CARTERA', 'Bono perdido', E.REG, 1, null, null, null, '', 0, 'El cliente reclama el bono de cumplimiento del mes pasado que no le aparece.']
@@ -296,13 +347,13 @@ var NovCore = (function () {
         var id = 'NOV-' + ('00000' + (++max)).slice(-6);
         var n = {
           id: id, fechaRegistro: f(x[3]), unidad: s(c.unidad), comCodigo: s(c.codigo), comZona: s(c.zona), comNombre: s(c.nombre),
-          dt: 'DT' + (700000 + Math.floor(Math.random() * 299999)), codigoCliente: cl ? s(cl.codigo) : '', nombreCliente: cl ? s(cl.nombre) : 'Cliente de prueba',
+          dt: '', codigoCliente: cl ? s(cl.codigo) : '', nombreCliente: cl ? s(cl.nombre) : 'Cliente de prueba',
           tipo: x[0], motivo: x[1], descripcion: x[9], estado: x[2], responsable: x[4] != null ? RESP[x[0]] : '',
           fechaToma: f(x[4]), respuesta: x[10] || '', fechaRespuesta: f(x[5]), resuelta: x[7], comentarioCalif: x[11] || '', fechaCalif: f(x[6]),
-          editada: x[8] ? 'SI' : '', ediciones: String(x[8]), fechaUltEdicion: x[8] ? f(x[3] - 1) : '', leidoCom: x[2] === E.RES && i % 2 === 0 ? '' : 'SI', prueba: 'SI'
+          editada: x[8] ? 'SI' : '', ediciones: String(x[8]), fechaUltEdicion: x[8] ? f(x[3] - 1) : '', leidoCom: x[2] === E.RES && i % 2 === 0 ? '' : 'SI', prueba: 'SI', fotoId: ''
         };
         S.append('Novedades', n);
-        var com = s(c.codigo), st = RESP[x[0]] + ' (' + (x[0] === 'ENTREGA' ? 'SAC' : 'CARTERA') + ')';
+        var com = s(c.codigo), st = RESP[x[0]] + ' (' + (x[0] === 'CARTERA' ? 'CARTERA' : 'SAC') + ')';
         S.append('Historial', { fecha: n.fechaRegistro, id: id, actor: com, accion: 'Registrada', detalle: TIPOS[x[0]] + ' · ' + x[1] + ' · PRUEBA' });
         if (x[8]) S.append('Historial', { fecha: n.fechaUltEdicion, id: id, actor: com, accion: 'Editada por el COM', detalle: 'descripcion actualizada' });
         if (x[4] != null) S.append('Historial', { fecha: n.fechaToma, id: id, actor: st, accion: 'En revisión', detalle: '' });
@@ -314,7 +365,7 @@ var NovCore = (function () {
       return creadas;
     };
 
-    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1 };
+    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1 };
 
     return {
       handle: function (req) {
@@ -421,6 +472,19 @@ function SheetStore_() {
       filas.forEach(function (r) { T.sh.deleteRow(r); });
       delete cache[t];
       return filas.length;
+    },
+    // Fotos: se guardan en una carpeta privada de Drive; la app las pide por la API (no quedan públicas)
+    saveFoto: function (id, base64) {
+      var props = PropertiesService.getScriptProperties(), fid = props.getProperty('CARPETA_FOTOS'), carpeta = null;
+      if (fid) { try { carpeta = DriveApp.getFolderById(fid); } catch (e) { carpeta = null; } }
+      if (!carpeta) { carpeta = DriveApp.createFolder('Novedades SAC · Fotos'); props.setProperty('CARPETA_FOTOS', carpeta.getId()); }
+      var limpio = String(base64).replace(/^data:image\/\w+;base64,/, '');
+      var blob = Utilities.newBlob(Utilities.base64Decode(limpio), 'image/jpeg', id + '.jpg');
+      return carpeta.createFile(blob).getId();
+    },
+    getFoto: function (fileId) {
+      var b = DriveApp.getFileById(fileId).getBlob();
+      return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
     },
     now: function () { return new Date(); },
     hash: function (txt) {

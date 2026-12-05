@@ -86,6 +86,19 @@ function SheetStore_() {
       delete cache[t];
       return filas.length;
     },
+    // Fotos: se guardan en una carpeta privada de Drive; la app las pide por la API (no quedan públicas)
+    saveFoto: function (id, base64) {
+      var props = PropertiesService.getScriptProperties(), fid = props.getProperty('CARPETA_FOTOS'), carpeta = null;
+      if (fid) { try { carpeta = DriveApp.getFolderById(fid); } catch (e) { carpeta = null; } }
+      if (!carpeta) { carpeta = DriveApp.createFolder('Novedades SAC · Fotos'); props.setProperty('CARPETA_FOTOS', carpeta.getId()); }
+      var limpio = String(base64).replace(/^data:image\/\w+;base64,/, '');
+      var blob = Utilities.newBlob(Utilities.base64Decode(limpio), 'image/jpeg', id + '.jpg');
+      return carpeta.createFile(blob).getId();
+    },
+    getFoto: function (fileId) {
+      var b = DriveApp.getFileById(fileId).getBlob();
+      return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
+    },
     now: function () { return new Date(); },
     hash: function (txt) {
       var sal = PropertiesService.getScriptProperties().getProperty('SAL');

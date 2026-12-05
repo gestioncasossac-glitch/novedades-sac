@@ -4,7 +4,7 @@ var API = (function () {
   var DEMO = !URL_API;
 
   /* ---------- Modo demo: datos ficticios en este navegador ---------- */
-  var KEY = 'novsac_demo_v2';
+  var KEY = 'novsac_demo_v3';
   function semilla() {
     var ahora = Date.now(), h = 36e5;
     function f(horas) { return new Date(ahora - horas * h).toISOString(); }
@@ -25,6 +25,9 @@ var API = (function () {
         { usuario: 'cartera', nombre: 'Cartera', rol: 'CARTERA', claveHash: '', claveNueva: 'demo', activo: 'SI' },
         { usuario: 'admin', nombre: 'Administrador', rol: 'ADMIN', claveHash: '', claveNueva: 'demo', activo: 'SI' }
       ],
+      Canales: unidades.map(function (u) { return { unidad: u, claveHash: '', claveNueva: 'demo', activo: 'SI' }; }),
+      Ingresos: [],
+      Fotos: {},
       Clientes: [
         { codigo: '10000001', nombre: 'Tienda El Llanero', unidad: 'Metro Centro', comCodigo: 'COMDEMO21' },
         { codigo: '10000002', nombre: 'Minimercado La Palma', unidad: 'Metro Sur', comCodigo: 'COMDEMO41' },
@@ -76,6 +79,8 @@ var API = (function () {
       newToken: function () { return Math.random().toString(36).slice(2) + Date.now().toString(36); },
       sessGet: function (t) { return D._ses[t] || null; },
       sessPut: function (t, u) { D._ses[t] = u; guardar(D); },
+      saveFoto: function (id, b64) { D.Fotos = D.Fotos || {}; D.Fotos['f' + id] = b64; guardar(D); return 'f' + id; },
+      getFoto: function (fid) { return (D.Fotos || {})[fid] || ''; },
       withLock: function (fn) { return fn(); }
     };
   }
