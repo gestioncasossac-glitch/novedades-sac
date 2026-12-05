@@ -126,8 +126,8 @@
   function bindSalir() { $$('[data-salir]').forEach(function (b) { b.onclick = salir; }); }
 
   /* ---------------- Modal ---------------- */
-  function abrirModal(titulo, cuerpo, alMontar) {
-    $modal.innerHTML = '<div class="velo"><div class="hoja" role="dialog" aria-modal="true"><div class="cab">' + titulo +
+  function abrirModal(titulo, cuerpo, alMontar, clase) {
+    $modal.innerHTML = '<div class="velo' + (clase ? ' ' + clase : '') + '"><div class="hoja' + (clase ? ' ' + clase : '') + '" role="dialog" aria-modal="true"><div class="cab">' + titulo +
       '<button class="cerrar" aria-label="Cerrar">✕</button></div><div class="cuerpo">' + cuerpo + '</div></div></div>';
     var velo = $('.velo', $modal);
     velo.addEventListener('click', function (e) { if (e.target === velo) cerrarModal(); });
@@ -695,14 +695,13 @@
       }).join('') + '</div>' +
       '<div class="filtros"><input class="input" id="bst" placeholder="🔎 Buscar por NOV, cliente, COM, motivo…" value="' + esc(ST.stBuscar) + '">' +
       (admin ? '' : selUnidad + selTipo + '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>') + '</div>' +
-      '<div class="split' + (ST.selId && enPC() ? ' con-panel' : '') + '"><div class="split-lista">' +
+      '<div class="split"><div class="split-lista">' +
       (lista.length ? '<div class="tabla-wrap tabla-casos"><table><thead><tr><th>Novedad</th><th>Cliente y descripción</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
-        lista.map(filaStaff).join('') + '</tbody></table></div><div class="atajos">↑ ↓ para moverte entre casos · Esc para cerrar el detalle</div>' :
+        lista.map(filaStaff).join('') + '</tbody></table></div><div class="atajos">Clic en un caso para abrirlo en grande · con el caso abierto, ↑ ↓ pasan al anterior o siguiente · Esc cierra</div>' :
         '<div class="vacio tarjeta"><img src="assets/chigui.webp" alt=""><b>¡Todo al día!</b>No hay novedades en esta sección.</div>') +
-      '</div><aside class="panel-det" id="panelDet"></aside></div>';
+      '</div></div>';
     ST.listaIds = lista.map(function (n) { return n.id; });
     v.innerHTML = html;
-    if (ST.selId && enPC()) { if (ST.novs.some(function (n) { return n.id === ST.selId; })) detalleStaff(ST.selId); else ST.selId = null; }
     $$('[data-g]').forEach(function (b) { b.onclick = function () { ST.stFiltro = b.dataset.g; pintarStaff(); }; });
     $('#bst').oninput = function (e) { ST.stBuscar = e.target.value; var p = e.target.selectionStart; pintarStaff(); var nb = $('#bst'); nb.focus(); nb.setSelectionRange(p, p); };
     $('#fu').onchange = function (e) {
@@ -767,25 +766,14 @@
     }).catch(function (e) { toast(e.message, true); });
   }
   function enPC() { return window.innerWidth >= 1100; }
-  function mostrarDetalle(titulo, cuerpo, alMontar) {
-    var p = $('#panelDet');
-    if (!p || !enPC()) return abrirModal(titulo, cuerpo, alMontar);
-    $('.split').classList.add('con-panel');
-    p.innerHTML = '<div class="cab">' + titulo + '<button class="cerrar" aria-label="Cerrar detalle">✕</button></div><div class="cuerpo">' + cuerpo + '</div>';
-    $('.cerrar', p).onclick = cerrarPanel;
-    if (alMontar) alMontar($('.cuerpo', p));
-  }
-  function cerrarPanel() {
-    ST.selId = null; var p = $('#panelDet'); if (p) p.innerHTML = '';
-    var s = $('.split'); if (s) s.classList.remove('con-panel');
-    $$('tr.fila.sel').forEach(function (tr) { tr.classList.remove('sel'); });
-  }
+  // En PC el detalle se abre en grande (casi pantalla completa, en dos columnas); en celular, como hoja normal
+  function mostrarDetalle(titulo, cuerpo, alMontar) { abrirModal(titulo, cuerpo, alMontar, enPC() ? 'grande' : ''); }
+  function cerrarPanel() { ST.selId = null; cerrarModal(); $$('tr.fila.sel').forEach(function (tr) { tr.classList.remove('sel'); }); }
   // Atajos de teclado en PC: ↑/↓ cambian de caso, Esc cierra el detalle
   document.addEventListener('keydown', function (e) {
-    if (!ST.user || ST.user.rol === 'COM' || $modal.innerHTML || !$('#panelDet')) return;
+    if (!ST.user || ST.user.rol === 'COM' || !$('.hoja.grande')) return;
     var tag = (document.activeElement && document.activeElement.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
-    if (e.key === 'Escape') { cerrarPanel(); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     var ids = ST.listaIds || []; if (!ids.length) return;
     e.preventDefault();
@@ -807,16 +795,24 @@
     var n = ST.novs.filter(function (x) { return x.id === id; })[0]; if (!n) return;
     var abierta = n.estado === E.REG || n.estado === E.REV;
     ST.selId = id; $$('tr.fila').forEach(function (tr) { tr.classList.toggle('sel', tr.dataset.nov === id); });
-    mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
+    var pos = (ST.listaIds || []).indexOf(id), tot = (ST.listaIds || []).length;
+    mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado) + tagPrueba(n) + (pos >= 0 && enPC() ? '<span class="det-nav"><button data-nav="-1" title="Anterior (↑)">‹</button>' + (pos + 1) + ' de ' + tot + '<button data-nav="1" title="Siguiente (↓)">›</button></span>' : ''),
+      '<div class="det-grid"><div class="det-col">' +
       '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) +
+      '</div><div class="det-col">' +
       (abierta ? '<div class="tarjeta">' +
         (n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar" style="margin-bottom:14px">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
         '<div class="campo" style="margin:0 0 12px"><label for="resp">Respuesta para el COM</label><textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución… (Ctrl + Enter para enviar)">' + esc(ST.borradores[n.id] || '') + '</textarea></div>' +
         '<button class="btn btn-oro btn-bloque" id="bresp">💬 Enviar respuesta</button></div>' : '') +
       bloqueHistorial() +
-      (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : ''),
+      (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : '') + '</div></div>',
       function (c) {
         cargarHistorial(c, n.id); bindFoto(c, n);
+        if (enPC()) {
+          var h = $('#hist', c); if (h) h.open = true;                // historial visible de una vez
+          var vf = $('#verFoto', c); if (vf) vf.click();               // foto visible de una vez
+          $$('[data-nav]').forEach(function (b) { b.onclick = function () { var ids = ST.listaIds, j = ids.indexOf(n.id) + Number(b.dataset.nav); if (j >= 0 && j < ids.length) detalleStaff(ids[j]); }; });
+        }
         var be = $('#belim', c);
         if (be) be.onclick = function () {
           confirmar('¿Eliminar ' + n.id + ' (' + (n.nombreCliente || n.codigoCliente) + ')? Desaparece de la app para todos y no se puede deshacer. En el historial queda registrado quién la eliminó.', 'Sí, eliminar').then(function (si) {

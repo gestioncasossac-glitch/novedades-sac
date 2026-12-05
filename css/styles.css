@@ -536,3 +536,21 @@ body.modo-staff .cabecera .fila { max-width: none; padding-left: clamp(16px, 2vw
 @media (min-width: 1800px) { .tabla-casos td:nth-child(2), .desc-1 { max-width: 760px; } }
 
 .svg-tend { max-height: 280px; }
+
+/* ===== Detalle del caso en grande (PC) ===== */
+.velo.grande { align-items: center !important; justify-content: center !important; padding: 2vh 2vw; }
+.hoja.grande { width: min(1500px, 96vw) !important; height: auto !important; max-height: 94vh !important; border-radius: 22px !important; animation: subir .22s ease-out !important; }
+.hoja.grande .cab { padding: 16px 22px; border-radius: 22px 22px 0 0; }
+.hoja.grande .cab h3 { font-size: 24px; }
+.hoja.grande .cuerpo { padding: 20px 22px 24px; }
+.det-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.det-col { display: grid; gap: 14px; align-content: start; }
+.hoja.grande .det-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; }
+.hoja.grande .datos { grid-template-columns: repeat(3, 1fr); }
+.hoja.grande .datos div span { font-size: 16px; }
+.hoja.grande .texto-largo { font-size: 15.5px; }
+.hoja.grande textarea.input { min-height: 170px; }
+.hoja.grande .foto-nov { max-height: 360px; }
+.det-nav { margin-left: 18px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #C7D2FE; }
+.det-nav button { width: 32px; height: 32px; border-radius: 9px; background: rgba(255,255,255,.14); color: #fff; font-size: 20px; line-height: 1; }
+.det-nav button:hover { background: rgba(255,194,14,.35); }
