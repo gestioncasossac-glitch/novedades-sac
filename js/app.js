@@ -190,7 +190,7 @@
     ST.canalOk = null; ST.claveCanal = '';
     modoPortada(false);
     $app.innerHTML = '<header class="cabecera"><div class="fila"><img src="assets/escudo.webp" alt=""><div><h1>Novedades SAC</h1><div class="quien">Ingreso de COM</div></div><div class="sp"></div><button class="salir" data-volver>← Inicio</button></div><div class="soga"></div></header>' +
-      '<main class="contenedor vista-in">' +
+      '<main class="contenedor sin-nav vista-in">' +
       '<div class="titulo-sec"><span class="marca"></span><h2>1. Tu canal</h2></div>' +
       '<div class="chips" style="margin-bottom:22px">' + ST.cat.unidades.map(function (u) {
         return '<button class="chip' + (ST.unidadSel === u ? ' activo' : '') + '" data-unidad="' + esc(u) + '">' + esc(u) + '</button>';

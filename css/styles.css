@@ -493,3 +493,8 @@ body.en-portada { overflow-x: hidden; overflow-y: auto; }
   .lp-esc { width: min(110px, 30vw); }
   .lp-saludo { font-size: 15px; }
 }
+
+/* Ingreso COM: la lista de COM fluye con la página (sin caja con scroll interno ni espacio vacío abajo) */
+.lista-com { max-height: none; overflow: visible; }
+.contenedor.sin-nav { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+#fcanal .cliente-ok { padding: 2px 0; }
