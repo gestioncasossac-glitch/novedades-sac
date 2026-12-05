@@ -49,6 +49,7 @@
   }
   function modoPortada(on) {
     document.body.classList.toggle('en-portada', !!on);
+    document.body.classList.remove('modo-staff');
     var h = FX.horaColombia(); document.body.classList.toggle('es-noche', !!on && (h >= 19 || h < 5));
   }
   /* Carga interna: anillo dorado con el escudo mientras la app "piensa" */
@@ -575,7 +576,7 @@
   function inicioStaff() {
     var u = ST.user;
     var area = u.rol === 'ADMIN' ? 'todas las novedades' : u.rol === 'SAC' ? 'documentos y entrega' : 'documentos y cartera';
-    modoPortada(false);
+    modoPortada(false); document.body.classList.add('modo-staff');
     $app.innerHTML = cabecera(u.nombre + ' · ' + area) + '<main class="contenedor ancho staff vista-in" id="vista">' + cargando('Cargando novedades…') + '</main>';
     bindSalir();
     refrescarStaff(true);
@@ -616,7 +617,9 @@
       var a = idx[diaBogota(n.fechaRegistro)]; if (a != null) dias[a].c++;
       if (n.resuelta === true && n.fechaCalif) { var b = idx[diaBogota(n.fechaCalif)]; if (b != null) dias[b].r++; }
     });
-    var W = 640, H = 220, L = 34, R = 26, T = 14, B = 30;
+    var v = $('#vista'), anchoDisp = v ? v.clientWidth : 1200;
+    // El gráfico se dibuja al ancho real disponible para que no se "infle" en monitores grandes
+    var W = Math.max(560, Math.round((anchoDisp - 60) * (anchoDisp >= 900 ? 0.66 : 1) - 40)), H = 240, L = 34, R = 26, T = 14, B = 30;
     var max = Math.max(2, Math.max.apply(null, dias.map(function (d) { return Math.max(d.c, d.r); })));
     var paso = Math.ceil(max / 4); max = paso * 4;
     function x(i) { return L + i * (W - L - R) / (D - 1); }
