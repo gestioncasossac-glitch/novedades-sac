@@ -468,3 +468,28 @@ body.es-noche .lp-rayos { opacity: .05; }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .kpis .kpi b { font-size: 27px; }
 .kpis .kpi { padding: 13px 14px 16px; }
+
+/* ===== Portada adaptable a celulares (que nunca se corte) ===== */
+body.en-portada { overflow-x: hidden; overflow-y: auto; }
+.lp-ui { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+@media (max-width: 560px) {
+  .lp-accesos { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lp-acc { padding: 12px; gap: 10px; }
+  .lp-acc:not(.ancho) { flex-direction: column; align-items: flex-start; }
+  .lp-acc:not(.ancho) .fl { display: none; }
+  .lp-acc .ico { width: 42px; height: 42px; font-size: 20px; border-radius: 12px; }
+  .lp-acc b { font-size: 16px; }
+  .lp-acc small { font-size: 12px; }
+}
+/* Pantallas bajitas: escudo y espacios más compactos */
+@media (max-height: 760px) {
+  .lp-ui { gap: 10px; padding-top: 18px; }
+  .lp-esc { width: min(140px, 34vw); }
+  .lp-h1 { font-size: clamp(30px, 6vw, 48px); }
+  .lp-panel { margin-top: 48px; padding: 14px; }
+  .lp-panel p { margin-bottom: 10px; font-size: 13.5px; }
+}
+@media (max-height: 640px) {
+  .lp-esc { width: min(110px, 30vw); }
+  .lp-saludo { font-size: 15px; }
+}
