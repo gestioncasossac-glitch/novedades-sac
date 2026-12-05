@@ -329,7 +329,9 @@
       '<div class="campo"><label for="desc">Descripción de la novedad *</label><div class="dictado"><textarea class="input" id="desc" maxlength="2000" placeholder="Cuéntanos qué pasó…">' + esc(n.descripcion) + '</textarea>' +
       '<button type="button" class="mic" id="mic" title="Dictar por voz" aria-label="Dictar por voz">🎤</button></div>' +
       '<span class="ayuda" id="mic-ayuda">🎤 Toca el micrófono para dictar. También puedes usar el micrófono de tu teclado.</span></div>' +
-      (n.id ? '' : '<div class="campo"><span class="etq">Foto (opcional)</span><label class="foto-btn" id="fotoBtn"><input type="file" id="foto" accept="image/*" hidden>📷 Tomar o subir una foto</label><div id="fotoPrev"></div></div>') +
+      (n.id ? '' : '<div class="campo"><span class="etq">Foto (opcional)</span><div class="foto-btns" id="fotoBtn">' +
+        '<label class="foto-btn"><input type="file" id="fotoCam" accept="image/*" capture="environment" hidden>📷 Tomar foto</label>' +
+        '<label class="foto-btn"><input type="file" id="fotoGal" accept="image/*" hidden>🖼️ Subir de galería</label></div><div id="fotoPrev"></div></div>') +
       '<button class="btn btn-oro btn-bloque" type="submit" id="enviar">' + (n.id ? 'Guardar cambios' : 'Registrar novedad') + '</button></form>';
   }
   function bindForm(ctx, n, alEnviar) {
@@ -363,16 +365,17 @@
       }, 450);
     };
     // Foto opcional (se comprime en el celular antes de enviarla)
-    var foto = null, inFoto = $('#foto', ctx);
-    if (inFoto) inFoto.onchange = function () {
+    var foto = null;
+    $$('#fotoCam, #fotoGal', ctx).forEach(function (inFoto) { inFoto.onchange = function () {
       var file = inFoto.files && inFoto.files[0]; if (!file) return;
       comprimirFoto(file).then(function (d) {
         foto = d;
         $('#fotoPrev', ctx).innerHTML = '<div class="foto-prev"><img src="' + d + '" alt="Foto adjunta"><button type="button" id="quitarFoto" aria-label="Quitar foto">✕</button></div>';
         $('#fotoBtn', ctx).classList.add('oculto');
         $('#quitarFoto', ctx).onclick = function () { foto = null; inFoto.value = ''; $('#fotoPrev', ctx).innerHTML = ''; $('#fotoBtn', ctx).classList.remove('oculto'); };
+        $('#fotoPrev img', ctx).onclick = function () { verFotoGrande(d, 'Foto adjunta'); };
       }).catch(function (e) { toast(e.message, true); });
-    };
+    }; });
 
     // Dictado por voz
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, base = '';
@@ -484,11 +487,35 @@
       (n.tieneFoto ? '<div class="full"><small>Foto</small><div id="fotoBox"><button class="btn btn-linea btn-chico" id="verFoto">📷 Ver foto</button></div></div>' : '') +
       '</div>';
   }
+  // Visor de fotos: pantalla completa, zoom con botones / rueda del mouse / doble clic, y arrastrar para moverse
+  function verFotoGrande(src, titulo) {
+    var v = document.createElement('div'); v.className = 'visor';
+    v.innerHTML = '<div class="visor-bar"><b>' + esc(titulo || 'Foto') + '</b><span class="sp"></span>' +
+      '<button data-z="-1" title="Alejar">−</button><span class="visor-pct">100%</span><button data-z="1" title="Acercar">+</button>' +
+      '<button data-z="0" title="Ajustar">⤢</button><button data-x title="Cerrar (Esc)">✕</button></div>' +
+      '<div class="visor-area"><img src="' + src + '" alt="" draggable="false"></div>';
+    document.body.appendChild(v);
+    var img = $('img', v), area = $('.visor-area', v), z = 1, x = 0, y = 0, arr = null;
+    function pintar() { img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'; $('.visor-pct', v).textContent = Math.round(z * 100) + '%'; area.classList.toggle('zoom', z > 1); }
+    function zoom(f) { z = Math.max(1, Math.min(6, z * f)); if (z === 1) { x = 0; y = 0; } pintar(); }
+    function cerrar() { v.remove(); document.removeEventListener('keydown', tecla, true); }
+    function tecla(e) { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } else if (e.key === '+') zoom(1.25); else if (e.key === '-') zoom(0.8); }
+    document.addEventListener('keydown', tecla, true);
+    $$('[data-z]', v).forEach(function (b) { b.onclick = function () { var k = b.dataset.z; if (k === '0') { z = 1; x = 0; y = 0; pintar(); } else zoom(k === '1' ? 1.4 : 1 / 1.4); }; });
+    $('[data-x]', v).onclick = cerrar;
+    area.addEventListener('wheel', function (e) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    area.addEventListener('dblclick', function () { if (z > 1) { z = 1; x = 0; y = 0; pintar(); } else zoom(2.5); });
+    area.addEventListener('pointerdown', function (e) { if (z <= 1) return; arr = { px: e.clientX, py: e.clientY, x: x, y: y }; area.setPointerCapture(e.pointerId); });
+    area.addEventListener('pointermove', function (e) { if (!arr) return; x = arr.x + e.clientX - arr.px; y = arr.y + e.clientY - arr.py; pintar(); });
+    area.addEventListener('pointerup', function () { arr = null; });
+    area.addEventListener('click', function (e) { if (e.target === area && z === 1) cerrar(); });
+  }
   function bindFoto(c, n) {
     var b = $('#verFoto', c); if (!b) return;
     b.onclick = function () {
       apiCarga('foto', { id: n.id }, 'Cargando foto…').then(function (src) {
-        $('#fotoBox', c).innerHTML = '<a href="' + src + '" target="_blank" rel="noopener" download="' + esc(n.id) + '.jpg"><img class="foto-nov" src="' + src + '" alt="Foto de la novedad ' + esc(n.id) + '"></a><div class="ayuda" style="font-size:12px;color:var(--gris)">Toca la foto para abrirla en grande.</div>';
+        $('#fotoBox', c).innerHTML = '<img class="foto-nov" src="' + src + '" alt="Foto de la novedad ' + esc(n.id) + '"><div class="ayuda" style="font-size:12px;color:var(--gris)">🔍 Haz clic en la foto para verla en grande y hacer zoom.</div>';
+        $('#fotoBox img', c).onclick = function () { verFotoGrande(src, 'Foto · ' + n.id); };
       }).catch(function (e) { toast(e.message, true); });
     };
   }
