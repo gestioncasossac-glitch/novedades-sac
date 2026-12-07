@@ -10,7 +10,7 @@
     cat: null, user: null, token: null, novs: [],
     comTab: 'nueva', comFiltro: 'curso', comBuscar: '',
     unidadSel: null, comBuscarLista: '',
-    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '', selId: null, listaIds: [], borradores: {},
+    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '', selId: null, listaIds: [], borradores: {}, tablaAbierta: false, fDesde: '', fHasta: '',
     timer: null
   };
 
@@ -620,7 +620,7 @@
   function diaBogota(d) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d)); }
   var fmtDia = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
   var COLOR_AREA = { ENTREGA: '#1747C9', CARTERA: '#C98A00', DOCUMENTOS: '#7C3AED' };
-  var NOMBRE_AREA = { ENTREGA: 'SAC · Entrega', CARTERA: 'Cartera', DOCUMENTOS: 'Documentos (ambas)' };
+  var NOMBRE_AREA = { ENTREGA: 'SAC · Entrega', CARTERA: 'Cartera', DOCUMENTOS: 'Documentos' };
 
   // Barras horizontales: cuántas novedades por área
   function graficoAreas(base) {
@@ -646,7 +646,7 @@
     });
     var v = $('#vista'), anchoDisp = v ? v.clientWidth : 1200;
     // El gráfico se dibuja al ancho real disponible para que no se "infle" en monitores grandes
-    var W = Math.max(560, Math.round((anchoDisp - 60) * (anchoDisp >= 900 ? 0.66 : 1) - 40)), H = 240, L = 34, R = 26, T = 14, B = 30;
+    var W = Math.max(560, Math.round(anchoDisp - 100)), H = 240, L = 34, R = 26, T = 14, B = 30;
     var max = Math.max(2, Math.max.apply(null, dias.map(function (d) { return Math.max(d.c, d.r); })));
     var paso = Math.ceil(max / 4); max = paso * 4;
     function x(i) { return L + i * (W - L - R) / (D - 1); }
@@ -669,6 +669,42 @@
       '<span class="leyenda"><i style="background:#1747C9"></i>Cargadas (' + totC + ')<i style="background:#0F9D8A"></i>Resueltas (' + totR + ')</span></div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" class="svg-tend" role="img" aria-label="Novedades cargadas y resueltas por día">' + grid + ejeX +
       serie('c', 's-carg') + serie('r', 's-res') + hit + '</svg></div>';
+  }
+
+  // Barras horizontales apiladas: estados por área, filtrable por fecha de registro
+  var ESTADOS_G = [['pendientes', 'Pendientes', '#D99A00'], ['revision', 'En revisión', '#1747C9'], ['respondidas', 'Respondidas', '#0F9D8A'], ['cerradas', 'Cerradas', '#7C3AED']];
+  function graficoEstados(base) {
+    var d0 = ST.fDesde ? new Date(ST.fDesde + 'T00:00:00-05:00') : null, d1 = ST.fHasta ? new Date(ST.fHasta + 'T23:59:59-05:00') : null;
+    var en = base.filter(function (n) { var f = new Date(n.fechaRegistro); return (!d0 || f >= d0) && (!d1 || f <= d1); });
+    var filas = [['Total', null], ['SAC · Entrega', 'ENTREGA'], ['Cartera', 'CARTERA'], ['Documentos', 'DOCUMENTOS']];
+    var datos = filas.map(function (f) {
+      var sub = en.filter(function (n) { return !f[1] || n.tipo === f[1]; });
+      return { lbl: f[0], tot: sub.length, c: ESTADOS_G.map(function (e) { return sub.filter(GRUPOS_ST[e[0]].f).length; }) };
+    });
+    var max = Math.max(1, datos[0].tot);
+    return '<div class="graf tarjeta"><div class="graf-tit">Novedades por estado' +
+      '<span class="leyenda">' + ESTADOS_G.map(function (e) { return '<i style="background:' + e[2] + '"></i>' + e[1]; }).join('') + '</span></div>' +
+      '<div class="fechas"><label>Desde <input type="date" class="input" id="fDesde" value="' + esc(ST.fDesde || '') + '"></label>' +
+      '<label>Hasta <input type="date" class="input" id="fHasta" value="' + esc(ST.fHasta || '') + '"></label>' +
+      '<button class="btn btn-linea btn-chico" data-rango="7">7 días</button><button class="btn btn-linea btn-chico" data-rango="30">30 días</button><button class="btn btn-linea btn-chico" data-rango="0">Todo</button></div>' +
+      '<div class="apiladas">' + datos.map(function (d) {
+        return '<div class="ap-fila"><span class="ap-lbl">' + esc(d.lbl) + '</span><span class="ap-pista">' +
+          d.c.map(function (v, i) { return v ? '<span class="ap-seg" style="width:' + (v / max * 100) + '%;background:' + ESTADOS_G[i][2] + '" title="' + esc(d.lbl) + ' · ' + ESTADOS_G[i][1] + ': ' + v + '">' + (v / max > 0.06 ? v : '') + '</span>' : ''; }).join('') +
+          '</span><span class="ap-tot">' + d.tot + '</span></div>';
+      }).join('') + '</div></div>';
+  }
+  function bindFechas() {
+    var a = $('#fDesde'), b = $('#fHasta'); if (!a) return;
+    a.onchange = function () { ST.fDesde = a.value; pintarStaff(); };
+    b.onchange = function () { ST.fHasta = b.value; pintarStaff(); };
+    $$('[data-rango]').forEach(function (x) {
+      x.onclick = function () {
+        var dias = Number(x.dataset.rango);
+        if (!dias) { ST.fDesde = ''; ST.fHasta = ''; }
+        else { ST.fHasta = diaBogota(Date.now()); ST.fDesde = diaBogota(Date.now() - (dias - 1) * 864e5); }
+        pintarStaff();
+      };
+    });
   }
 
   function pintarStaff() {
@@ -715,8 +751,10 @@
           '<div class="area-fila"><span><i style="background:#C98A00"></i>Cartera</span><b>' + cta('CARTERA') + '</b></div>' +
           '<div class="area-fila"><span><i style="background:#7C3AED"></i>Documentos</span><b>' + cta('DOCUMENTOS') + '</b></div></div>' +
         '<div class="kpi"><small>Última semana</small><b>' + carg7 + ' <em>vs</em> ' + res7 + '</b><span>cargadas vs resueltas (7 días)</span></div></div>' +
-        '<div class="graficos">' + graficoAreas(all) + graficoTendencia(all) + '</div>';
+        '<div class="graficos">' + graficoAreas(all) + graficoTendencia(all) + graficoEstados(all) + '</div>' +
+        '<button class="btn btn-linea btn-bloque ver-tabla" id="bverTabla">' + (ST.tablaAbierta ? '▲ Ocultar tabla detalle' : '▼ Ver tabla detalle') + ' <span class="n">' + all.length + ' casos</span></button>';
     }
+    if (admin) html += '<div class="tabla-plegable' + (ST.tablaAbierta ? '' : ' oculto') + '">';
     html += '<div class="segmento">' + Object.keys(GRUPOS_ST).map(function (k) {
         return '<button data-g="' + k + '" class="' + (ST.stFiltro === k ? 'activo' : '') + '">' + GRUPOS_ST[k].t + '<span class="n">' + all.filter(GRUPOS_ST[k].f).length + '</span></button>';
       }).join('') + '</div>' +
@@ -726,7 +764,7 @@
       (lista.length ? '<div class="tabla-wrap tabla-casos"><table><thead><tr><th>Novedad</th><th>Cliente y descripción</th><th>Tipo</th><th>COM</th><th>Estado</th><th>Tiempo</th></tr></thead><tbody>' +
         lista.map(filaStaff).join('') + '</tbody></table></div><div class="atajos">Clic en un caso para abrirlo en grande · con el caso abierto, ↑ ↓ pasan al anterior o siguiente · Esc cierra</div>' :
         '<div class="vacio tarjeta"><img src="assets/chigui.webp" alt=""><b>¡Todo al día!</b>No hay novedades en esta sección.</div>') +
-      '</div></div>';
+      '</div></div>' + (admin ? '</div>' : '');
     ST.listaIds = lista.map(function (n) { return n.id; });
     v.innerHTML = html;
     $$('[data-g]').forEach(function (b) { b.onclick = function () { ST.stFiltro = b.dataset.g; pintarStaff(); }; });
@@ -740,6 +778,8 @@
     $('#brf').onclick = function () { refrescarStaff(true); };
     if (admin) {
       $('#fc').onchange = function (e) { ST.stCom = e.target.value; pintarStaff(); };
+      bindFechas();
+      $('#bverTabla').onclick = function () { ST.tablaAbierta = !ST.tablaAbierta; pintarStaff(); if (ST.tablaAbierta) $('.tabla-plegable').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       $('#bcsv').onclick = exportarCSV;
       $('#bing').onclick = verIngresos;
       $('#bclv').onclick = clavesCanal;

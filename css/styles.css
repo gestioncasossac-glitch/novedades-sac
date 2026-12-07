@@ -570,3 +570,21 @@ body.modo-staff .cabecera .fila { max-width: none; padding-left: clamp(16px, 2vw
 .visor-area.zoom { cursor: grab; }
 .visor-area.zoom:active { cursor: grabbing; }
 .visor-area img { max-width: 94vw; max-height: calc(100vh - 80px); object-fit: contain; transition: transform .12s ease-out; user-select: none; border-radius: 6px; }
+
+/* Un gráfico por fila */
+.graficos { grid-template-columns: 1fr !important; }
+.barras { grid-template-columns: repeat(3, 1fr); gap: 18px 28px; }
+@media (max-width: 900px) { .barras { grid-template-columns: 1fr; } }
+.ver-tabla { margin: 4px 0 16px; justify-content: center; font-size: 15px; }
+.ver-tabla .n { margin-left: 8px; font-size: 12px; color: var(--gris); background: #F1F5F9; padding: 2px 8px; border-radius: 99px; }
+/* Barras apiladas por estado */
+.fechas { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; font-size: 13px; font-weight: 700; color: var(--gris); }
+.fechas label { display: flex; align-items: center; gap: 6px; }
+.fechas .input { width: auto; padding: 7px 10px; font-size: 14px; }
+.apiladas { display: grid; gap: 12px; }
+.ap-fila { display: grid; grid-template-columns: 140px 1fr 52px; gap: 12px; align-items: center; }
+.ap-lbl { font-size: 13px; font-weight: 700; color: var(--tinta); }
+.ap-pista { display: flex; height: 26px; background: #F1F5F9; border-radius: 4px; overflow: hidden; gap: 2px; }
+.ap-seg { display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800; min-width: 3px; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.ap-seg:last-child { border-radius: 0 4px 4px 0; }
+.ap-tot { font-weight: 800; color: var(--tinta); text-align: right; }
