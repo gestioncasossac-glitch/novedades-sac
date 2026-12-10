@@ -10,7 +10,7 @@
     cat: null, user: null, token: null, novs: [],
     comTab: 'nueva', comFiltro: 'curso', comBuscar: '',
     unidadSel: null, comBuscarLista: '',
-    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '', selId: null, listaIds: [], borradores: {}, tablaAbierta: false, fDesde: '', fHasta: '',
+    stFiltro: 'pendientes', stUnidad: '', stCom: '', stTipo: '', stBuscar: '', selId: null, listaIds: [], borradores: {}, cuestBorr: {}, tablaAbierta: false, fDesde: '', fHasta: '',
     timer: null
   };
 
@@ -292,7 +292,7 @@
     return pr.then(function (l) { ST.novs = l; pintarBadge(); if (ST.comTab === 'lista' && !$modal.innerHTML) pintarListaNovs(); }).catch(function () {});
   }
   function pintarBadge() {
-    var n = ST.novs.filter(function (x) { return x.estado === E.RES && !x.leidoCom; }).length;
+    var n = ST.novs.filter(function (x) { return (x.estado === E.RES || x.estado === E.SEG) && !x.leidoCom; }).length;
     var b = $('#badge'); if (b) b.innerHTML = n ? '<span class="punto-nuevo">' + n + '</span>' : '';
   }
   function pintarCom() {
@@ -435,7 +435,7 @@
 
   /* ----- Mis novedades ----- */
   var GRUPOS_COM = {
-    curso: { t: 'En curso', f: function (n) { return n.estado === E.REG || n.estado === E.REV; } },
+    curso: { t: 'En curso', f: function (n) { return n.estado === E.REG || n.estado === E.REV || n.estado === E.SEG; } },
     resp: { t: 'Respondidas', f: function (n) { return n.estado === E.RES; } },
     cerr: { t: 'Cerradas', f: function (n) { return n.estado === E.CER; } },
     todas: { t: 'Todas', f: function () { return true; } }
@@ -458,7 +458,7 @@
     $$('[data-nov]').forEach(function (b) { b.onclick = function () { detalleCom(b.dataset.nov); }; });
   }
   function tarjetaNov(n) {
-    var nuevo = n.estado === E.RES && !n.leidoCom;
+    var nuevo = (n.estado === E.RES || n.estado === E.SEG) && !n.leidoCom;
     return '<button class="nov ' + esc(n.tipo) + '" data-nov="' + esc(n.id) + '">' +
       (nuevo ? '<span class="nuevo punto-nuevo">Respuesta nueva</span>' : '') +
       '<div class="arriba"><span class="id">' + esc(n.id) + tagPrueba(n) + '</span>' + (nuevo ? '' : pill(n.estado)) + '</div>' +
@@ -549,7 +549,9 @@
     var n = ST.novs.filter(function (x) { return x.id === id; })[0]; if (!n) return;
     var califica = n.estado === E.RES;
     abrirModal('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
-      '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueRespuesta(n) +
+      '<div class="tarjeta">' + lineaTiempo(n) + '</div>' +
+      (n.enSeguimiento ? '<div class="seg-aviso com">🔁 <b>Se le hará seguimiento a tu novedad</b><br>Fecha de compromiso: <b>' + fmtDiaTxt(n.fechaCompromiso) + '</b>. Cuando se complete te avisaremos aquí para que confirmes si se resolvió.</div>' : '') +
+      bloqueRespuesta(n) +
       (califica ? '<div class="tarjeta" style="text-align:center"><div class="etq" style="margin-bottom:10px;font-size:16px">¿Resolvimos tu novedad?</div>' +
         '<div class="sino"><button data-r="si" class="si">✅ Sí</button><button data-r="no" class="no">❌ No</button></div>' +
         '<textarea class="input oculto" id="ccal" placeholder="Comentario (opcional)" style="min-height:80px;margin:12px 0 0"></textarea>' +
@@ -579,7 +581,7 @@
         }
         if (n.puedeEditar) $('#bedit', c).onclick = function () { editarCom(n); };
       });
-    if (n.estado === E.RES && !n.leidoCom) {
+    if ((n.estado === E.RES || n.estado === E.SEG) && !n.leidoCom) {
       n.leidoCom = true; pintarBadge(); pintarListaNovs();
       api('marcarLeida', { id: n.id }).catch(function () {});
     }
@@ -594,8 +596,9 @@
 
   /* =================== VISTA SAC / CARTERA / ADMIN =================== */
   var GRUPOS_ST = {
-    pendientes: { t: 'Pendientes', f: function (n) { return n.estado === E.REG; } },
+    pendientes: { t: 'Pendientes', f: function (n) { return n.estado === E.REG || n.segVencido; } },
     revision: { t: 'En revisión', f: function (n) { return n.estado === E.REV; } },
+    seguimiento: { t: 'En seguimiento', f: function (n) { return n.estado === E.SEG; } },
     respondidas: { t: 'Respondidas', f: function (n) { return n.estado === E.RES; } },
     cerradas: { t: 'Cerradas', f: function (n) { return n.estado === E.CER; } },
     todas: { t: 'Todas', f: function () { return true; } }
@@ -672,14 +675,15 @@
   }
 
   // Barras horizontales apiladas: estados por área, filtrable por fecha de registro
-  var ESTADOS_G = [['pendientes', 'Pendientes', '#D99A00'], ['revision', 'En revisión', '#1747C9'], ['respondidas', 'Respondidas', '#0F9D8A'], ['cerradas', 'Cerradas', '#7C3AED']];
+  // Estados exclusivos (cada novedad cae en uno solo)
+  var ESTADOS_G = [[E.REG, 'Pendientes', '#D99A00'], [E.REV, 'En revisión', '#1747C9'], [E.SEG, 'En seguimiento', '#E0612B'], [E.RES, 'Respondidas', '#0F9D8A'], [E.CER, 'Cerradas', '#7C3AED']];
   function graficoEstados(base) {
     var d0 = ST.fDesde ? new Date(ST.fDesde + 'T00:00:00-05:00') : null, d1 = ST.fHasta ? new Date(ST.fHasta + 'T23:59:59-05:00') : null;
     var en = base.filter(function (n) { var f = new Date(n.fechaRegistro); return (!d0 || f >= d0) && (!d1 || f <= d1); });
     var filas = [['Total', null], ['SAC · Entrega', 'ENTREGA'], ['Cartera', 'CARTERA'], ['Documentos', 'DOCUMENTOS']];
     var datos = filas.map(function (f) {
       var sub = en.filter(function (n) { return !f[1] || n.tipo === f[1]; });
-      return { lbl: f[0], tot: sub.length, c: ESTADOS_G.map(function (e) { return sub.filter(GRUPOS_ST[e[0]].f).length; }) };
+      return { lbl: f[0], tot: sub.length, c: ESTADOS_G.map(function (e) { return sub.filter(function (n) { return n.estado === e[0]; }).length; }) };
     });
     var max = Math.max(1, datos[0].tot);
     return '<div class="graf tarjeta"><div class="graf-tit">Novedades por estado' +
@@ -692,6 +696,21 @@
           d.c.map(function (v, i) { return v ? '<span class="ap-seg" style="width:' + (v / max * 100) + '%;background:' + ESTADOS_G[i][2] + '" title="' + esc(d.lbl) + ' · ' + ESTADOS_G[i][1] + ': ' + v + '">' + (v / max > 0.06 ? v : '') + '</span>' : ''; }).join('') +
           '</span><span class="ap-tot">' + d.tot + '</span></div>';
       }).join('') + '</div></div>';
+  }
+  // Calidad de respuesta (del cuestionario): causa raíz, acción tomada y confirmación
+  function graficoCalidad(base) {
+    var con = base.filter(function (n) { return n.cuestionario; });
+    function lista(titulo, campo, ops) {
+      var cuenta = ops.map(function (o) { return { o: o, n: con.filter(function (x) { return x[campo] === o; }).length }; }).sort(function (a, b) { return b.n - a.n; });
+      var max = Math.max(1, cuenta.length ? cuenta[0].n : 1);
+      return '<div class="cal-col"><div class="cal-tit">' + titulo + '</div>' + cuenta.map(function (c) {
+        var pct = con.length ? Math.round(c.n * 100 / con.length) : 0;
+        return '<div class="cal-fila" title="' + esc(c.o) + ': ' + c.n + ' (' + pct + '%)"><span class="cal-lbl">' + esc(c.o) + '</span><span class="cal-pista"><span class="cal-barra" style="width:' + (c.n / max * 100) + '%"></span></span><span class="cal-val"><b>' + c.n + '</b> · ' + pct + '%</span></div>';
+      }).join('') + '</div>';
+    }
+    return '<div class="graf tarjeta"><div class="graf-tit">Calidad de respuesta · según el cuestionario de SAC y Cartera<span class="leyenda">' + con.length + ' casos con cuestionario</span></div>' +
+      (con.length ? '<div class="cal-grid">' + lista('Causa raíz', 'causaRaiz', NovCore.CAUSAS) + lista('Acción tomada', 'accionTomada', NovCore.ACCIONES) + lista('¿Se confirmó la novedad?', 'confirmada', ['Sí', 'Parcial', 'No']) + '</div>'
+        : '<p class="ayuda" style="color:var(--gris);margin:0">Aún no hay casos respondidos con el cuestionario.</p>') + '</div>';
   }
   function bindFechas() {
     var a = $('#fDesde'), b = $('#fHasta'); if (!a) return;
@@ -733,6 +752,7 @@
       var hace7 = Date.now() - 7 * 864e5;
       var carg7 = all.filter(function (n) { return new Date(n.fechaRegistro) >= hace7; }).length;
       var res7 = all.filter(function (n) { return n.resuelta === true && n.fechaCalif && new Date(n.fechaCalif) >= hace7; }).length;
+      var segAll = all.filter(function (n) { return n.enSeguimiento; }).length, segV = all.filter(function (n) { return n.segVencido; }).length;
       var cta = function (k) { return all.filter(function (n) { return n.tipo === k; }).length; };
       var filtroTxt = [ST.stUnidad || 'Todas las unidades', ST.stCom || 'Todos los COM', ST.stTipo ? ST.cat.tipos[ST.stTipo] : 'Todos los tipos'].join(' · ');
       html += '<div class="filtros filtros-admin">' + selUnidad + selCom + selTipo +
@@ -750,8 +770,9 @@
         '<div class="kpi kpi-area"><small>Por área</small><div class="area-fila"><span><i style="background:#1747C9"></i>SAC</span><b>' + cta('ENTREGA') + '</b></div>' +
           '<div class="area-fila"><span><i style="background:#C98A00"></i>Cartera</span><b>' + cta('CARTERA') + '</b></div>' +
           '<div class="area-fila"><span><i style="background:#7C3AED"></i>Documentos</span><b>' + cta('DOCUMENTOS') + '</b></div></div>' +
+        '<div class="kpi' + (segV ? ' alerta' : '') + '"><small>Seguimientos</small><b>' + segAll + '</b><span>' + (segV ? segV + ' vencidos' : 'ninguno vencido ✓') + '</span></div>' +
         '<div class="kpi"><small>Última semana</small><b>' + carg7 + ' <em>vs</em> ' + res7 + '</b><span>cargadas vs resueltas (7 días)</span></div></div>' +
-        '<div class="graficos">' + graficoAreas(all) + graficoTendencia(all) + graficoEstados(all) + '</div>' +
+        '<div class="graficos">' + graficoAreas(all) + graficoTendencia(all) + graficoEstados(all) + graficoCalidad(all) + '</div>' +
         '<button class="btn btn-linea btn-bloque ver-tabla" id="bverTabla">' + (ST.tablaAbierta ? '▲ Ocultar tabla detalle' : '▼ Ver tabla detalle') + ' <span class="n">' + all.length + ' casos</span></button>';
     }
     if (admin) html += '<div class="tabla-plegable' + (ST.tablaAbierta ? '' : ' oculto') + '">';
@@ -785,7 +806,7 @@
       $('#bclv').onclick = clavesCanal;
       var bcp = $('#bcp'), bbp = $('#bbp');
       if (bcp) bcp.onclick = function () {
-        confirmar('Se van a crear 15 novedades de prueba en las 4 unidades, con COM y clientes reales, en todos los estados y con los 3 tipos. Los COM las verán en "Mis novedades" hasta que las borres.', 'Cargar datos de prueba').then(function (si) {
+        confirmar('Se van a crear 17 novedades de prueba en las 4 unidades, con COM y clientes reales, en todos los estados y con los 3 tipos. Los COM las verán en "Mis novedades" hasta que las borres.', 'Cargar datos de prueba').then(function (si) {
           if (!si) return;
           apiCarga('cargarPrueba', null, 'Cargando datos de prueba…').then(function (n) { toast(n + ' novedades de prueba cargadas.'); ST.stFiltro = 'todas'; refrescarStaff(true); }).catch(function (e) { toast(e.message, true); });
         });
@@ -855,9 +876,85 @@
       '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub desc-1">' + esc(n.codigoCliente ? n.codigoCliente + ' · ' : '') + esc(n.descripcion) + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
-      '<td>' + pill(n.estado) + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
+      '<td>' + pill(n.estado) + (n.enSeguimiento ? '<div class="sub ' + (n.segVencido ? 'tiempo-alto' : '') + '">' + (n.segVencido ? '⚠ vencido ' : 'vence ') + fmtDiaTxt(n.fechaCompromiso) + '</div>' : '') + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
       '<td class="' + (t > 24 ? 'tiempo-alto' : '') + '">' + horas(t) + '<div class="sub">' + (abierta ? 'abierta' : 'respuesta') + '</div></td></tr>';
   }
+  /* ----- Cuestionario de calidad (SAC / Cartera) ----- */
+  function respTxt(p, v) { return p.tipo === 'sn' ? (v === 'SI' ? 'Sí' : v === 'NO' ? 'No' : v) : p.tipo === 'fecha' ? fmtDiaTxt(v) : v; }
+  function fmtDiaTxt(v) { return v ? fmtDia.format(new Date(v + 'T12:00:00-05:00')) : ''; }
+  function campoQ(bloque, p, val) {
+    var k = bloque + '.' + p.id, req = p.req ? ' <b class="req">*</b>' : '', ctl;
+    if (p.tipo === 'sn') ctl = '<div class="sn-q"><button type="button" data-v="SI" class="' + (val === 'SI' ? 'activo' : '') + '">Sí</button><button type="button" data-v="NO" class="' + (val === 'NO' ? 'activo' : '') + '">No</button></div>';
+    else if (p.tipo === 'lista') ctl = '<select class="input"><option value="">Selecciona…</option>' + p.ops.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+    else if (p.tipo === 'num') ctl = '<input class="input" type="number" inputmode="decimal" step="any" value="' + esc(val || '') + '">';
+    else if (p.tipo === 'fecha') ctl = '<input class="input" type="date" value="' + esc(val || '') + '">';
+    else ctl = '<input class="input" type="text" maxlength="300" value="' + esc(val || '') + '"' + (p.ayuda ? ' placeholder="' + esc(p.ayuda) + '"' : '') + '>';
+    return '<div class="q" data-k="' + k + '"' + (p.si ? ' data-si="' + bloque + '.' + p.si.id + '=' + p.si.v + '"' : '') + '><label>' + esc(p.txt) + req + '</label>' + ctl + (p.ayuda ? '<small>' + esc(p.ayuda) + '</small>' : '') + '</div>';
+  }
+  function formCuestionario(n) {
+    var b = ST.cuestBorr[n.id] || (ST.cuestBorr[n.id] = { motivo: {}, comun: {}, resp: '' });
+    return '<div class="tarjeta cuest" id="cuest">' +
+      '<div class="paso-cab"><span class="paso-n">1</span><b>Preguntas del motivo</b><span class="paso-sub">' + (ICONO[n.tipo] || '') + ' ' + esc(n.motivo) + '</span></div>' +
+      NovCore.preguntasDe(n.tipo, n.motivo).map(function (p) { return campoQ('motivo', p, b.motivo[p.id]); }).join('') +
+      '<div class="paso-cab"><span class="paso-n">2</span><b>Paso común</b><span class="paso-sub">confirmación, causa, acción y seguimiento</span></div>' +
+      NovCore.COMUN.map(function (p) { return campoQ('comun', p, b.comun[p.id]); }).join('') +
+      '<div class="paso-cab"><span class="paso-n">3</span><b>Respuesta para el COM</b><span class="paso-sub">lo único que verá el COM</span></div>' +
+      '<textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución… (Ctrl + Enter para enviar)">' + esc(b.resp) + '</textarea>' +
+      '<p class="ayuda" style="margin:8px 0 12px;font-size:12px;color:var(--gris)"><b class="req">*</b> Obligatorias. El cuestionario (pasos 1 y 2) solo lo ven SAC, Cartera y Administración.</p>' +
+      '<button class="btn btn-oro btn-bloque" id="bresp">💬 Enviar respuesta</button></div>';
+  }
+  function bindCuestionario(c, n) {
+    var b = ST.cuestBorr[n.id], box = $('#cuest', c);
+    function val(k) { var x = k.split('.'); return b[x[0]][x[1]] || ''; }
+    function poner(k, v) { var x = k.split('.'); if (v) b[x[0]][x[1]] = v; else delete b[x[0]][x[1]]; }
+    function condiciones() {
+      $$('.q[data-si]', box).forEach(function (q) { var x = q.dataset.si.split('='), on = val(x[0]) === x[1]; q.classList.toggle('oculto', !on); if (!on) poner(q.dataset.k, ''); });
+    }
+    $$('.q', box).forEach(function (q) {
+      var k = q.dataset.k;
+      $$('.sn-q button', q).forEach(function (bt) { bt.onclick = function () { poner(k, bt.dataset.v); $$('.sn-q button', q).forEach(function (x) { x.classList.toggle('activo', x === bt); }); q.classList.remove('falta'); condiciones(); }; });
+      var inp = $('select, input', q); if (inp) inp.oninput = inp.onchange = function () { poner(k, inp.value.trim()); q.classList.remove('falta'); condiciones(); };
+    });
+    condiciones();
+    var ta = $('#resp', box);
+    ta.oninput = function () { b.resp = ta.value; };
+    ta.onkeydown = function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#bresp', box).click(); } };
+    $('#bresp', box).onclick = function () {
+      var faltan = [];
+      [['motivo', NovCore.preguntasDe(n.tipo, n.motivo)], ['comun', NovCore.COMUN]].forEach(function (par) {
+        par[1].forEach(function (p) { var q = $('.q[data-k="' + par[0] + '.' + p.id + '"]', box); if (p.req && !q.classList.contains('oculto') && !b[par[0]][p.id]) { q.classList.add('falta'); faltan.push(q); } });
+      });
+      if (faltan.length) { faltan[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Faltan ' + faltan.length + ' preguntas obligatorias (marcadas en rojo).', true); }
+      if (ta.value.trim().length < 5) { ta.focus(); return toast('Paso 3: escribe la respuesta para el COM.', true); }
+      var bt = this; bt.disabled = true;
+      apiCarga('responder', { id: n.id, respuesta: ta.value.trim(), cuestionario: { motivo: b.motivo, comun: b.comun } }, 'Enviando respuesta…').then(function (r) {
+        delete ST.cuestBorr[n.id]; reemplazar(r);
+        toast(r.enSeguimiento ? 'Respuesta enviada. El caso queda en seguimiento hasta el ' + fmtDiaTxt(r.fechaCompromiso) + '.' : 'Respuesta enviada al COM.');
+        detalleStaff(r.id); pintarStaff();
+      }).catch(function (e) { toast(e.message, true); bt.disabled = false; });
+    };
+  }
+  // Vista de solo lectura del cuestionario (SAC, Cartera y Administración)
+  function bloqueCuestionario(n) {
+    var cq = n.cuestionario; if (!cq) return '';
+    var filas = function (preg, resp) { return preg.filter(function (p) { return resp && resp[p.id]; }).map(function (p) { return '<tr><td>' + esc(p.txt) + '</td><td><b>' + esc(respTxt(p, resp[p.id])) + '</b></td></tr>'; }).join(''); };
+    return '<div class="tarjeta cuest-ver"><div class="etq" style="margin-bottom:8px">📋 Cuestionario de calidad <span class="sub-cod">· ' + esc(cq.por || '') + ' · ' + fecha(cq.fecha) + '</span></div>' +
+      '<table class="tabla-cuest"><tbody><tr class="sep"><td colspan="2">1 · ' + esc(n.motivo) + '</td></tr>' + filas(NovCore.preguntasDe(n.tipo, n.motivo), cq.motivo) +
+      '<tr class="sep"><td colspan="2">2 · Paso común</td></tr>' + filas(NovCore.COMUN, cq.comun) +
+      (n.resultadoSeguimiento ? '<tr class="sep"><td colspan="2">Resultado del seguimiento · ' + fecha(n.fechaSeguimiento) + '</td></tr><tr><td colspan="2">' + esc(n.resultadoSeguimiento) + '</td></tr>' : '') +
+      '</tbody></table></div>';
+  }
+  function avisoSeguimiento(n) {
+    if (!n.enSeguimiento) return '';
+    return '<div class="seg-aviso' + (n.segVencido ? ' vencido' : '') + '">🔁 <b>' + (n.segVencido ? 'Seguimiento vencido' : 'En seguimiento') + '</b> · fecha de compromiso: <b>' + fmtDiaTxt(n.fechaCompromiso) + '</b></div>';
+  }
+  function formSeguimiento(n) {
+    return '<div class="tarjeta" id="fseg">' + avisoSeguimiento(n) +
+      '<div class="campo" style="margin:12px 0"><label for="segRes">Resultado del seguimiento <b class="req">*</b></label><textarea class="input" id="segRes" maxlength="1000" placeholder="¿Qué se verificó o se hizo en el seguimiento?"></textarea></div>' +
+      '<div class="campo" style="margin:0 0 12px"><label for="segResp">Respuesta final para el COM <b class="req">*</b></label><textarea class="input" id="segResp" maxlength="3000">' + esc(n.respuesta || '') + '</textarea></div>' +
+      '<button class="btn btn-oro btn-bloque" id="bseg">✅ Cerrar seguimiento y responder</button></div>';
+  }
+
   function detalleStaff(id) {
     var n = ST.novs.filter(function (x) { return x.id === id; })[0]; if (!n) return;
     var abierta = n.estado === E.REG || n.estado === E.REV;
@@ -865,19 +962,18 @@
     var pos = (ST.listaIds || []).indexOf(id), tot = (ST.listaIds || []).length;
     mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado) + tagPrueba(n) + (pos >= 0 && enPC() ? '<span class="det-nav"><button data-nav="-1" title="Anterior (↑)">‹</button>' + (pos + 1) + ' de ' + tot + '<button data-nav="1" title="Siguiente (↓)">›</button></span>' : ''),
       '<div class="det-grid"><div class="det-col">' +
-      '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) +
+      '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) + bloqueCuestionario(n) +
       '</div><div class="det-col">' +
-      (abierta ? '<div class="tarjeta">' +
-        (n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar" style="margin-bottom:14px">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
-        '<div class="campo" style="margin:0 0 12px"><label for="resp">Respuesta para el COM</label><textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución… (Ctrl + Enter para enviar)">' + esc(ST.borradores[n.id] || '') + '</textarea></div>' +
-        '<button class="btn btn-oro btn-bloque" id="bresp">💬 Enviar respuesta</button></div>' : '') +
+      (n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
+      (abierta ? formCuestionario(n) : '') +
+      (n.enSeguimiento ? formSeguimiento(n) : '') +
       bloqueHistorial() +
       (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : '') + '</div></div>',
       function (c) {
         cargarHistorial(c, n.id); bindFoto(c, n);
         if (enPC()) {
-          var h = $('#hist', c); if (h) h.open = true;                // historial visible de una vez
-          var vf = $('#verFoto', c); if (vf) vf.click();               // foto visible de una vez
+          var h = $('#hist', c); if (h) h.open = true;
+          var vf = $('#verFoto', c); if (vf) vf.click();
           $$('[data-nav]').forEach(function (b) { b.onclick = function () { var ids = ST.listaIds, j = ids.indexOf(n.id) + Number(b.dataset.nav); if (j >= 0 && j < ids.length) detalleStaff(ids[j]); }; });
         }
         var be = $('#belim', c);
@@ -889,29 +985,33 @@
             }).catch(function (e) { toast(e.message, true); });
           });
         };
-        if (!abierta) return;
         var bt = $('#btomar', c);
         if (bt) bt.onclick = function () {
           bt.disabled = true;
           apiCarga('tomar', { id: n.id }, 'Tomando caso…').then(function (r) { reemplazar(r); toast('Caso tomado: ahora está En revisión.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); bt.disabled = false; });
         };
-        var ta = $('#resp', c);
-        ta.oninput = function () { ST.borradores[n.id] = ta.value; };
-        ta.onkeydown = function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#bresp', c).click(); } };
-        $('#bresp', c).onclick = function () {
-          var txt = $('#resp', c).value.trim();
-          if (txt.length < 5) return toast('Escribe la respuesta.', true);
-          var b = this; b.disabled = true;
-          apiCarga('responder', { id: n.id, respuesta: txt }, 'Enviando respuesta…').then(function (r) { delete ST.borradores[n.id]; reemplazar(r); toast('Respuesta enviada al COM.'); detalleStaff(r.id); pintarStaff(); })
-            .catch(function (e) { toast(e.message, true); b.disabled = false; });
+        if (abierta) bindCuestionario(c, n);
+        var bs = $('#bseg', c);
+        if (bs) bs.onclick = function () {
+          var res = $('#segRes', c).value.trim(), rf = $('#segResp', c).value.trim();
+          if (res.length < 5) return toast('Escribe el resultado del seguimiento.', true);
+          if (rf.length < 5) return toast('Escribe la respuesta final para el COM.', true);
+          bs.disabled = true;
+          apiCarga('cerrarSeguimiento', { id: n.id, resultado: res, respuesta: rf }, 'Cerrando seguimiento…').then(function (r) { reemplazar(r); toast('Seguimiento cerrado. El COM ya puede confirmar si se resolvió.'); detalleStaff(r.id); pintarStaff(); })
+            .catch(function (e) { toast(e.message, true); bs.disabled = false; });
         };
       });
   }
   function exportarCSV() {
-    var cols = NovCore.COLS.Novedades.concat(['hToma', 'hRespuesta']);
+    var cols = NovCore.COLS.Novedades.filter(function (k) { return k !== 'cuestionario'; }).concat(['hToma', 'hRespuesta', 'cuestionarioDetalle']);
+    function detalleQ(n) {
+      var cq = n.cuestionario; if (!cq) return '';
+      var par = function (preg, r) { return preg.filter(function (p) { return r && r[p.id]; }).map(function (p) { return p.txt + ': ' + respTxt(p, r[p.id]); }); };
+      return par(NovCore.preguntasDe(n.tipo, n.motivo), cq.motivo).concat(par(NovCore.COMUN, cq.comun)).join(' | ');
+    }
     var lin = [cols.join(';')].concat(ST.novs.map(function (n) {
-      return cols.map(function (k) { var v = n[k] == null ? '' : n[k]; if (typeof v === 'number') v = String(Math.round(v * 100) / 100).replace('.', ','); return '"' + String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }).join(';');
+      return cols.map(function (k) { var v = k === 'cuestionarioDetalle' ? detalleQ(n) : n[k] == null ? '' : n[k]; if (typeof v === 'number') v = String(Math.round(v * 100) / 100).replace('.', ','); return '"' + String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }).join(';');
     }));
     var blob = new Blob(['﻿' + lin.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'novedades_sac_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();

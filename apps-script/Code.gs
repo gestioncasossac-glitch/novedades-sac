@@ -6,7 +6,7 @@
  * Solo cambia el "store" (adaptador de datos) que se le entrega.
  */
 var NovCore = (function () {
-  var E = { REG: 'Registrada', REV: 'En revisión', RES: 'Respondida', CER: 'Cerrada' };
+  var E = { REG: 'Registrada', REV: 'En revisión', SEG: 'En seguimiento', RES: 'Respondida', CER: 'Cerrada' };
   // Orden de los tipos = orden en pantalla (Documentos primero por ser sensible)
   var TIPOS = { DOCUMENTOS: 'Documentos', ENTREGA: 'De la entrega', CARTERA: 'De cartera' };
   var MOTIVOS = {
@@ -15,12 +15,76 @@ var NovCore = (function () {
     CARTERA: ['Saldo no reconocido', 'Cobro de envase', 'Factura ya pagada', 'Pago de crédito', 'Pérdida de descuento', 'Bono perdido', 'Otro']
   };
   var ROL_TIPOS = { SAC: ['ENTREGA', 'DOCUMENTOS'], CARTERA: ['CARTERA', 'DOCUMENTOS'] }; // qué tipos atiende cada rol
+  // ---------- Cuestionario de calidad de respuesta (lo llenan SAC/Cartera; el COM no lo ve) ----------
+  // tipo: sn (Sí/No) · lista · num · fecha · texto ; req = obligatoria ; si = {id, v} pregunta condicional
+  function q(id, txt, tipo, req, ops, si, ayuda) { return { id: id, txt: txt, tipo: tipo, req: !!req, ops: ops || null, si: si || null, ayuda: ayuda || '' }; }
+  var GESTION = [q('gest', 'Describe la gestión realizada', 'texto', 1)];
+  var CUESTIONARIO = {
+    DOCUMENTOS: {
+      'Factura no entregada': [q('fg', '¿La factura está generada en el sistema?', 'sn', 1), q('nf', 'Número de factura', 'texto', 1),
+        q('rr', '¿Fue responsabilidad del RR?', 'sn', 1), q('rrn', 'Nombre del RR', 'texto', 1, null, { id: 'rr', v: 'SI' }, 'Formato: Nombre y Apellido'),
+        q('me', '¿Por qué medio se envía?', 'lista', 1, ['Física con el próximo despacho', 'Correo', 'WhatsApp']), q('co', '¿El cliente tiene correo registrado?', 'sn', 0)],
+      'Factura con error': [q('de', '¿Qué dato está errado?', 'lista', 1, ['NIT', 'Razón social', 'Valores', 'Productos', 'Fecha', 'Otro']), q('ar', '¿Se anuló y se reemitió la factura?', 'sn', 1),
+        q('nn', 'Número de la nueva factura', 'texto', 0), q('or', '¿Dónde se originó el error?', 'lista', 1, ['Comercial', 'Facturación', 'Sistema'])],
+      'Remisión o soporte faltante': [q('df', '¿Qué documento falta?', 'lista', 1, ['Remisión', 'Soporte de entrega', 'Certificado', 'Otro']), q('cs', '¿Se encontró copia en el sistema?', 'sn', 1),
+        q('me', '¿Por qué medio se envió?', 'lista', 0, ['Correo', 'WhatsApp', 'Físico'])],
+      'Firma o sello faltante': [q('qf', '¿Quién debía firmar o sellar?', 'lista', 1, ['Conductor', 'Cliente', 'Auxiliar']), q('gf', '¿Se gestionó la firma o el sello?', 'sn', 1), q('rec', '¿El documento se puede recuperar?', 'sn', 0)],
+      'Documento extraviado': [q('dn', '¿Dónde se extravió?', 'lista', 1, ['Ruta', 'CD', 'Cliente', 'Desconocido']), q('re', '¿Se puede reimprimir o reemitir?', 'sn', 1), q('ic', '¿Tiene impacto en cartera?', 'sn', 1)],
+      'Otro': GESTION
+    },
+    ENTREGA: {
+      'Entrega incompleta': [q('vc', '¿Se verificó contra el cargue o el picking?', 'sn', 1), q('ref', 'Referencias y cantidades faltantes', 'texto', 1),
+        q('or', '¿Dónde se originó el faltante?', 'lista', 1, ['Alistamiento', 'Cargue', 'Ruta', 'Sistema']), q('fr', '¿Cuándo se repone?', 'fecha', 0)],
+      'Faltante de producto': [q('rf', '¿El cliente firmó el remisorio con la observación?', 'sn', 1), q('cant', 'Cantidad faltante', 'num', 1), q('vc', '¿Se validó con el conductor?', 'sn', 1),
+        q('sol', '¿Cómo se soluciona?', 'lista', 1, ['Reposición', 'Nota crédito'])],
+      'Producto averiado': [q('ta', 'Tipo de avería', 'lista', 1, ['Rotura', 'Golpe', 'Derrame', 'Vencido', 'Otro']), q('cant', 'Cantidad afectada', 'num', 1), q('rec', '¿Se recoge el producto averiado?', 'sn', 1),
+        q('don', '¿Dónde ocurrió la avería?', 'lista', 1, ['Transporte', 'Bodega', 'Cliente'])],
+      'Producto cambiado': [q('pe', 'Producto pedido vs. producto entregado', 'texto', 1), q('ac', '¿El cliente aceptó el producto?', 'sn', 1),
+        q('sol', '¿Cómo se soluciona?', 'lista', 1, ['Cambio de producto', 'Ajuste de factura']), q('or', '¿Dónde se originó el error?', 'lista', 1, ['Toma de pedido', 'Alistamiento', 'Cargue'])],
+      'Pedido no entregado': [q('cc', '¿Se confirmó la razón con el conductor?', 'sn', 1), q('raz', 'Razón', 'lista', 1, ['Cliente cerrado', 'Sin dinero', 'Fuera de ruta', 'Tiempo', 'Rechazo', 'Otro']),
+        q('rp', '¿Se reprograma?', 'sn', 1), q('rpf', 'Fecha de reprogramación', 'fecha', 1, null, { id: 'rp', v: 'SI' }), q('fe', '¿El pedido figura como entregado en el sistema?', 'sn', 1)],
+      'Otro': GESTION
+    },
+    CARTERA: {
+      'Saldo no reconocido': [q('ec', '¿Se revisó el estado de cuenta?', 'sn', 1), q('cor', '¿A qué corresponde el saldo?', 'lista', 1, ['Factura', 'Envase', 'Nota débito', 'Error']),
+        q('sp', '¿El cliente tiene soporte de pago?', 'sn', 1), q('aj', '¿Se ajustó el saldo?', 'sn', 1)],
+      'Cobro de envase': [q('cant', 'Cantidad de canastas o envase en disputa', 'num', 1), q('dv', '¿Se verificó la devolución en el sistema?', 'sn', 1), q('pr', '¿Hay préstamo autorizado?', 'sn', 1), q('an', '¿Se anula el cobro?', 'sn', 1)],
+      'Factura ya pagada': [q('mp', 'Medio de pago', 'lista', 1, ['Efectivo', 'Transferencia', 'Consignación', 'Otro']), q('sp', '¿El cliente envió soporte?', 'sn', 1), q('eb', '¿El pago se encontró en bancos?', 'sn', 1), q('ap', '¿Se aplicó el pago?', 'sn', 1)],
+      'Pago de crédito': [q('val', 'Valor abonado ($)', 'num', 1), q('fp', 'Fecha del pago', 'fecha', 1), q('ap', '¿El pago se encontró y se aplicó al crédito?', 'sn', 1), q('cu', '¿El cupo quedó actualizado?', 'sn', 1)],
+      'Pérdida de descuento': [q('td', 'Tipo de descuento', 'lista', 1, ['Pronto pago', 'Volumen', 'Promoción', 'Otro']), q('cc', '¿El cliente cumplía las condiciones?', 'sn', 1), q('nc', '¿Se reconoce con nota crédito?', 'sn', 1), q('val', 'Valor reconocido ($)', 'num', 0)],
+      'Bono perdido': [q('tb', 'Tipo de bono', 'lista', 1, ['Cumplimiento', 'Temporada', 'Fidelización', 'Otro']), q('va', '¿Se validó que aplica?', 'sn', 1),
+        q('ca', '¿Cómo se aplica?', 'lista', 1, ['Nota crédito', 'Próxima factura', 'No aplica']), q('val', 'Valor ($)', 'num', 0)],
+      'Otro': GESTION
+    }
+  };
+  var CAUSAS = ['Cargue o alistamiento', 'Transporte o conductor', 'Facturación', 'Sistema', 'Comercial (COM)', 'Cliente', 'Otra'];
+  var ACCIONES = ['Reposición', 'Nota crédito', 'Ajuste en sistema', 'Reenvío de documento', 'Recogida', 'No procede', 'Otra'];
+  var COMUN = [q('conf', '¿Se confirmó la novedad?', 'lista', 1, ['Sí', 'No', 'Parcial']), q('causa', 'Causa raíz', 'lista', 1, CAUSAS), q('accion', 'Acción tomada', 'lista', 1, ACCIONES),
+    q('seg', '¿Requiere seguimiento?', 'sn', 1), q('segFecha', 'Fecha de compromiso del seguimiento', 'fecha', 1, { id: 'seg', v: 'SI' })];
+  function preguntasDe(tipo, motivo) { return ((CUESTIONARIO[tipo] || {})[motivo]) || GESTION; }
+  // Valida un bloque de respuestas contra sus preguntas; devuelve las respuestas limpias
+  function validarBloque(preg, resp, nombre) {
+    resp = resp || {}; var out = {};
+    preg.forEach(function (p) {
+      if (p.si && s(resp[p.si.id]) !== p.si.v) return;          // condicional que no aplica
+      var v = s(resp[p.id]);
+      if (!v) { if (p.req) throw err(nombre + ': falta responder "' + p.txt + '".', 'VALIDACION'); return; }
+      if (p.tipo === 'sn' && v !== 'SI' && v !== 'NO') throw err(nombre + ': "' + p.txt + '" debe ser Sí o No.', 'VALIDACION');
+      if (p.tipo === 'lista' && p.ops.indexOf(v) < 0) throw err(nombre + ': opción no válida en "' + p.txt + '".', 'VALIDACION');
+      if (p.tipo === 'num' && !/^-?\d+([.,]\d+)?$/.test(v)) throw err(nombre + ': "' + p.txt + '" debe ser un número.', 'VALIDACION');
+      if (p.tipo === 'fecha' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw err(nombre + ': "' + p.txt + '" debe ser una fecha.', 'VALIDACION');
+      if (p.id === 'rrn' && !/^\S+\s+\S+/.test(v)) throw err(nombre + ': escribe el nombre del RR como Nombre y Apellido.', 'VALIDACION');
+      out[p.id] = v.slice(0, 300);
+    });
+    return out;
+  }
   var EDIT_HORAS = 6; // el COM edita solo mientras está Registrada y dentro de estas horas
 
   var COLS = {
     Novedades: ['id', 'fechaRegistro', 'unidad', 'comCodigo', 'comZona', 'comNombre', 'dt', 'codigoCliente', 'nombreCliente',
       'tipo', 'motivo', 'descripcion', 'estado', 'responsable', 'fechaToma', 'respuesta', 'fechaRespuesta',
-      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba', 'fotoId'],
+      'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba', 'fotoId',
+      'cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'fechaCompromiso', 'resultadoSeguimiento', 'fechaSeguimiento'],
     Historial: ['fecha', 'id', 'actor', 'accion', 'detalle'],
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
@@ -72,6 +136,15 @@ var NovCore = (function () {
       o.tieneFoto = !!s(n.fotoId);
       o.hToma = n.fechaToma ? horasEntre(n.fechaRegistro, n.fechaToma) : null;
       o.hRespuesta = n.fechaRespuesta ? horasEntre(n.fechaRegistro, n.fechaRespuesta) : null;
+      try { o.cuestionario = s(n.cuestionario) ? JSON.parse(n.cuestionario) : null; } catch (e) { o.cuestionario = null; }
+      o.enSeguimiento = n.estado === E.SEG;
+      o.segVencido = o.enSeguimiento && !!s(n.fechaCompromiso) && hoyBogota() >= s(n.fechaCompromiso);
+      return o;
+    }
+    function hoyBogota() { return new Date(S.now().getTime() - 5 * 36e5).toISOString().slice(0, 10); }
+    // Lo que ve el COM: sin el cuestionario interno ni los datos de calidad
+    function paraCom(o) {
+      ['cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'resultadoSeguimiento'].forEach(function (k) { delete o[k]; });
       return o;
     }
     function validarNovedad(d) {
@@ -172,7 +245,7 @@ var NovCore = (function () {
     A.misNovedades = function (req) {
       var u = sesion(req, ['COM']);
       return S.all('Novedades').filter(function (n) { return s(n.comCodigo) === u.codigo; })
-        .map(decorar).sort(function (a, b) { return a.fechaRegistro < b.fechaRegistro ? 1 : -1; });
+        .map(decorar).map(paraCom).sort(function (a, b) { return a.fechaRegistro < b.fechaRegistro ? 1 : -1; });
     };
 
     A.editar = function (req) {
@@ -213,7 +286,7 @@ var NovCore = (function () {
       S.update('Novedades', 'id', n.id, patch);
       log(n.id, nombreActor(u), req.resuelta ? 'Cerrada · Resuelta' : 'Cerrada · No resuelta', com);
       for (var k in patch) n[k] = patch[k];
-      return decorar(n);
+      return paraCom(decorar(n));
     };
 
     A.bandeja = function (req) {
@@ -234,18 +307,41 @@ var NovCore = (function () {
       return decorar(n);
     };
 
+    // Respuesta con cuestionario: paso 1 (motivo) + paso 2 (común) + respuesta para el COM
     A.responder = function (req) {
       var u = sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
       var n = getNov(req.id);
       if (!puedeVerStaff(u, n)) throw err('Esta novedad no corresponde a tu área.', 'PERMISO');
       if (n.estado !== E.REG && n.estado !== E.REV) throw err('Esta novedad ya fue respondida.');
+      var c = req.cuestionario || {};
+      var m = validarBloque(preguntasDe(n.tipo, n.motivo), c.motivo, 'Paso 1');
+      var cm = validarBloque(COMUN, c.comun, 'Paso 2');
       var r = s(req.respuesta);
-      if (r.length < 5) throw err('Escribe la respuesta.', 'VALIDACION');
-      var t = iso();
-      var patch = { estado: E.RES, respuesta: r.slice(0, 3000), responsable: u.nombre, fechaRespuesta: t, leidoCom: '' };
+      if (r.length < 5) throw err('Paso 3: escribe la respuesta para el COM.', 'VALIDACION');
+      var seg = cm.seg === 'SI', t = iso();
+      if (seg && cm.segFecha < hoyBogota()) throw err('Paso 2: la fecha de compromiso no puede ser anterior a hoy.', 'VALIDACION');
+      var cuest = { motivo: m, comun: cm, por: u.nombre, fecha: t };
+      var patch = { estado: seg ? E.SEG : E.RES, respuesta: r.slice(0, 3000), responsable: u.nombre, fechaRespuesta: t, leidoCom: '',
+        cuestionario: JSON.stringify(cuest), causaRaiz: cm.causa, accionTomada: cm.accion, confirmada: cm.conf, fechaCompromiso: seg ? cm.segFecha : '' };
       if (!s(n.fechaToma)) patch.fechaToma = t;
       S.update('Novedades', 'id', n.id, patch);
-      log(n.id, nombreActor(u), 'Respondida', '');
+      log(n.id, nombreActor(u), seg ? 'Respondida · en seguimiento' : 'Respondida', 'Causa: ' + cm.causa + ' · Acción: ' + cm.accion + (seg ? ' · compromiso ' + cm.segFecha : ''));
+      for (var k in patch) n[k] = patch[k];
+      return decorar(n);
+    };
+
+    // Cierre del seguimiento: resultado + respuesta final; pasa a Respondida para que el COM confirme
+    A.cerrarSeguimiento = function (req) {
+      var u = sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
+      var n = getNov(req.id);
+      if (!puedeVerStaff(u, n)) throw err('Esta novedad no corresponde a tu área.', 'PERMISO');
+      if (n.estado !== E.SEG) throw err('Esta novedad no está en seguimiento.');
+      var res = s(req.resultado), r = s(req.respuesta);
+      if (res.length < 5) throw err('Escribe el resultado del seguimiento.', 'VALIDACION');
+      if (r.length < 5) throw err('Escribe la respuesta final para el COM.', 'VALIDACION');
+      var patch = { estado: E.RES, resultadoSeguimiento: res.slice(0, 1000), respuesta: r.slice(0, 3000), fechaSeguimiento: iso(), leidoCom: '' };
+      S.update('Novedades', 'id', n.id, patch);
+      log(n.id, nombreActor(u), 'Seguimiento cerrado', res.slice(0, 120));
       for (var k in patch) n[k] = patch[k];
       return decorar(n);
     };
@@ -337,8 +433,19 @@ var NovCore = (function () {
         ['DOCUMENTOS', 'Remisión o soporte faltante', E.CER, 70, 68, 60, 50, 'SI', 1, 'Falta la remisión firmada del pedido de la semana pasada.', 'Se envió copia de la remisión firmada al cliente.', ''],
         ['ENTREGA', 'Entrega incompleta', E.CER, 60, 58, 40, 20, 'NO', 0, 'Faltaron 4 pacas de agua Zalva del pedido.', 'Se programó la reposición.', 'La reposición no llegó en la fecha programada.'],
         ['CARTERA', 'Cobro de envase', E.CER, 140, 130, 110, 100, 'SI', 0, 'Le cobraron envase de 2 canastas que estaban en préstamo autorizado.', 'Se anuló el cobro del envase.', 'Perfecto.'],
-        ['CARTERA', 'Bono perdido', E.REG, 1, null, null, null, '', 0, 'El cliente reclama el bono de cumplimiento del mes pasado que no le aparece.']
+        ['CARTERA', 'Bono perdido', E.REG, 1, null, null, null, '', 0, 'El cliente reclama el bono de cumplimiento del mes pasado que no le aparece.'],
+        ['ENTREGA', 'Pedido no entregado', E.SEG, 60, 55, 50, null, '', 0, 'El pedido no se entregó porque el camión no alcanzó a llegar en el horario.', 'Se reprogramó la entrega. Te avisaremos cuando se confirme.', '', -1],
+        ['CARTERA', 'Saldo no reconocido', E.SEG, 20, 18, 15, null, '', 0, 'El cliente no reconoce un saldo de una nota débito.', 'Estamos validando la nota débito con facturación.', '', 3]
       ];
+      // Respuestas de ejemplo para el cuestionario de las novedades ya respondidas
+      function auto(preg, i) {
+        var o = {};
+        preg.forEach(function (p) {
+          if (p.si) return;
+          o[p.id] = p.tipo === 'sn' ? (i % 3 ? 'SI' : 'NO') : p.tipo === 'lista' ? p.ops[i % p.ops.length] : p.tipo === 'num' ? String(2 + i % 5) : p.tipo === 'fecha' ? f(-24).slice(0, 10) : 'Dato de prueba';
+        });
+        return o;
+      }
       var max = 0;
       S.all('Novedades').forEach(function (r) { var m = /^NOV-(\d+)$/.exec(s(r.id)); if (m) max = Math.max(max, Number(m[1])); });
       var creadas = 0;
@@ -350,14 +457,21 @@ var NovCore = (function () {
           dt: '', codigoCliente: cl ? s(cl.codigo) : '', nombreCliente: cl ? s(cl.nombre) : 'Cliente de prueba',
           tipo: x[0], motivo: x[1], descripcion: x[9], estado: x[2], responsable: x[4] != null ? RESP[x[0]] : '',
           fechaToma: f(x[4]), respuesta: x[10] || '', fechaRespuesta: f(x[5]), resuelta: x[7], comentarioCalif: x[11] || '', fechaCalif: f(x[6]),
-          editada: x[8] ? 'SI' : '', ediciones: String(x[8]), fechaUltEdicion: x[8] ? f(x[3] - 1) : '', leidoCom: x[2] === E.RES && i % 2 === 0 ? '' : 'SI', prueba: 'SI', fotoId: ''
+          editada: x[8] ? 'SI' : '', ediciones: String(x[8]), fechaUltEdicion: x[8] ? f(x[3] - 1) : '', leidoCom: x[2] === E.RES && i % 2 === 0 ? '' : 'SI', prueba: 'SI', fotoId: '',
+          cuestionario: '', causaRaiz: '', accionTomada: '', confirmada: '', fechaCompromiso: '', resultadoSeguimiento: '', fechaSeguimiento: ''
         };
+        if (x[5] != null) {
+          var seg = x[2] === E.SEG, cm = { conf: ['Sí', 'Sí', 'Parcial', 'No'][i % 4], causa: CAUSAS[i % CAUSAS.length], accion: ACCIONES[i % ACCIONES.length], seg: seg ? 'SI' : 'NO' };
+          if (seg) cm.segFecha = f(-24 * x[12]).slice(0, 10);
+          n.cuestionario = JSON.stringify({ motivo: auto(preguntasDe(x[0], x[1]), i), comun: cm, por: RESP[x[0]], fecha: n.fechaRespuesta });
+          n.causaRaiz = cm.causa; n.accionTomada = cm.accion; n.confirmada = cm.conf; n.fechaCompromiso = seg ? cm.segFecha : '';
+        }
         S.append('Novedades', n);
         var com = s(c.codigo), st = RESP[x[0]] + ' (' + (x[0] === 'CARTERA' ? 'CARTERA' : 'SAC') + ')';
         S.append('Historial', { fecha: n.fechaRegistro, id: id, actor: com, accion: 'Registrada', detalle: TIPOS[x[0]] + ' · ' + x[1] + ' · PRUEBA' });
         if (x[8]) S.append('Historial', { fecha: n.fechaUltEdicion, id: id, actor: com, accion: 'Editada por el COM', detalle: 'descripcion actualizada' });
         if (x[4] != null) S.append('Historial', { fecha: n.fechaToma, id: id, actor: st, accion: 'En revisión', detalle: '' });
-        if (x[5] != null) S.append('Historial', { fecha: n.fechaRespuesta, id: id, actor: st, accion: 'Respondida', detalle: '' });
+        if (x[5] != null) S.append('Historial', { fecha: n.fechaRespuesta, id: id, actor: st, accion: x[2] === E.SEG ? 'Respondida · en seguimiento' : 'Respondida', detalle: 'Causa: ' + n.causaRaiz + ' · Acción: ' + n.accionTomada });
         if (x[6] != null) S.append('Historial', { fecha: n.fechaCalif, id: id, actor: com, accion: x[7] === 'SI' ? 'Cerrada · Resuelta' : 'Cerrada · No resuelta', detalle: x[11] || '' });
         creadas++;
       });
@@ -365,7 +479,7 @@ var NovCore = (function () {
       return creadas;
     };
 
-    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1 };
+    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1, cerrarSeguimiento: 1 };
 
     return {
       handle: function (req) {
@@ -381,7 +495,7 @@ var NovCore = (function () {
     };
   }
 
-  return { create: create, COLS: COLS, ESTADOS: E, TIPOS: TIPOS, MOTIVOS: MOTIVOS };
+  return { create: create, COLS: COLS, ESTADOS: E, TIPOS: TIPOS, MOTIVOS: MOTIVOS, CUESTIONARIO: CUESTIONARIO, COMUN: COMUN, preguntasDe: preguntasDe, CAUSAS: CAUSAS, ACCIONES: ACCIONES };
 })();
 
 if (typeof module !== 'undefined') module.exports = NovCore;

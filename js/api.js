@@ -4,7 +4,7 @@ var API = (function () {
   var DEMO = !URL_API;
 
   /* ---------- Modo demo: datos ficticios en este navegador ---------- */
-  var KEY = 'novsac_demo_v3';
+  var KEY = 'novsac_demo_v4';
   function semilla() {
     var ahora = Date.now(), h = 36e5;
     function f(horas) { return new Date(ahora - horas * h).toISOString(); }
