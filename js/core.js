@@ -21,13 +21,13 @@ var NovCore = (function () {
   var GESTION = [q('gest', 'Describe la gestión realizada', 'texto', 1)];
   var CUESTIONARIO = {
     DOCUMENTOS: {
-      'Factura no entregada': [q('fg', '¿La factura está generada en el sistema?', 'sn', 1), q('nf', 'Número de factura', 'texto', 1),
+      'Factura no entregada': [q('fg', '¿La factura está generada en el sistema?', 'sn', 1), q('nf', 'Número de factura', 'texto', 1, null, { id: 'fg', v: 'SI' }),
         q('rr', '¿Fue responsabilidad del RR?', 'sn', 1), q('rrn', 'Nombre del RR', 'texto', 1, null, { id: 'rr', v: 'SI' }, 'Formato: Nombre y Apellido'),
-        q('me', '¿Por qué medio se envía?', 'lista', 1, ['Física con el próximo despacho', 'Correo', 'WhatsApp']), q('co', '¿El cliente tiene correo registrado?', 'sn', 0)],
+        q('me', '¿Por qué medio se envía?', 'lista', 1, ['Física con el próximo despacho', 'Correo', 'WhatsApp'], { id: 'fg', v: 'SI' }), q('co', '¿El cliente tiene correo registrado?', 'sn', 0)],
       'Factura con error': [q('de', '¿Qué dato está errado?', 'lista', 1, ['NIT', 'Razón social', 'Valores', 'Productos', 'Fecha', 'Otro']), q('ar', '¿Se anuló y se reemitió la factura?', 'sn', 1),
-        q('nn', 'Número de la nueva factura', 'texto', 0), q('or', '¿Dónde se originó el error?', 'lista', 1, ['Comercial', 'Facturación', 'Sistema'])],
+        q('nn', 'Número de la nueva factura', 'texto', 1, null, { id: 'ar', v: 'SI' }), q('or', '¿Dónde se originó el error?', 'lista', 1, ['Comercial', 'Facturación', 'Sistema'])],
       'Remisión o soporte faltante': [q('df', '¿Qué documento falta?', 'lista', 1, ['Remisión', 'Soporte de entrega', 'Certificado', 'Otro']), q('cs', '¿Se encontró copia en el sistema?', 'sn', 1),
-        q('me', '¿Por qué medio se envió?', 'lista', 0, ['Correo', 'WhatsApp', 'Físico'])],
+        q('me', '¿Por qué medio se envió?', 'lista', 1, ['Correo', 'WhatsApp', 'Físico'], { id: 'cs', v: 'SI' })],
       'Firma o sello faltante': [q('qf', '¿Quién debía firmar o sellar?', 'lista', 1, ['Conductor', 'Cliente', 'Auxiliar']), q('gf', '¿Se gestionó la firma o el sello?', 'sn', 1), q('rec', '¿El documento se puede recuperar?', 'sn', 0)],
       'Documento extraviado': [q('dn', '¿Dónde se extravió?', 'lista', 1, ['Ruta', 'CD', 'Cliente', 'Desconocido']), q('re', '¿Se puede reimprimir o reemitir?', 'sn', 1), q('ic', '¿Tiene impacto en cartera?', 'sn', 1)],
       'Otro': GESTION
@@ -51,7 +51,7 @@ var NovCore = (function () {
       'Cobro de envase': [q('cant', 'Cantidad de canastas o envase en disputa', 'num', 1), q('dv', '¿Se verificó la devolución en el sistema?', 'sn', 1), q('pr', '¿Hay préstamo autorizado?', 'sn', 1), q('an', '¿Se anula el cobro?', 'sn', 1)],
       'Factura ya pagada': [q('mp', 'Medio de pago', 'lista', 1, ['Efectivo', 'Transferencia', 'Consignación', 'Otro']), q('sp', '¿El cliente envió soporte?', 'sn', 1), q('eb', '¿El pago se encontró en bancos?', 'sn', 1), q('ap', '¿Se aplicó el pago?', 'sn', 1)],
       'Pago de crédito': [q('val', 'Valor abonado ($)', 'num', 1), q('fp', 'Fecha del pago', 'fecha', 1), q('ap', '¿El pago se encontró y se aplicó al crédito?', 'sn', 1), q('cu', '¿El cupo quedó actualizado?', 'sn', 1)],
-      'Pérdida de descuento': [q('td', 'Tipo de descuento', 'lista', 1, ['Pronto pago', 'Volumen', 'Promoción', 'Otro']), q('cc', '¿El cliente cumplía las condiciones?', 'sn', 1), q('nc', '¿Se reconoce con nota crédito?', 'sn', 1), q('val', 'Valor reconocido ($)', 'num', 0)],
+      'Pérdida de descuento': [q('td', 'Tipo de descuento', 'lista', 1, ['Pronto pago', 'Volumen', 'Promoción', 'Otro']), q('cc', '¿El cliente cumplía las condiciones?', 'sn', 1), q('nc', '¿Se reconoce con nota crédito?', 'sn', 1), q('val', 'Valor reconocido ($)', 'num', 1, null, { id: 'nc', v: 'SI' })],
       'Bono perdido': [q('tb', 'Tipo de bono', 'lista', 1, ['Cumplimiento', 'Temporada', 'Fidelización', 'Otro']), q('va', '¿Se validó que aplica?', 'sn', 1),
         q('ca', '¿Cómo se aplica?', 'lista', 1, ['Nota crédito', 'Próxima factura', 'No aplica']), q('val', 'Valor ($)', 'num', 0)],
       'Otro': GESTION
@@ -60,7 +60,7 @@ var NovCore = (function () {
   var CAUSAS = ['Cargue o alistamiento', 'Transporte o conductor', 'Facturación', 'Sistema', 'Comercial (COM)', 'Cliente', 'Otra'];
   var ACCIONES = ['Reposición', 'Nota crédito', 'Ajuste en sistema', 'Reenvío de documento', 'Recogida', 'No procede', 'Otra'];
   var COMUN = [q('conf', '¿Se confirmó la novedad?', 'lista', 1, ['Sí', 'No', 'Parcial']), q('causa', 'Causa raíz', 'lista', 1, CAUSAS), q('accion', 'Acción tomada', 'lista', 1, ACCIONES),
-    q('seg', '¿Requiere seguimiento?', 'sn', 1), q('segFecha', 'Fecha de compromiso del seguimiento', 'fecha', 1, { id: 'seg', v: 'SI' })];
+    q('seg', '¿Requiere seguimiento?', 'sn', 1), q('segFecha', 'Fecha de compromiso del seguimiento', 'fecha', 1, null, { id: 'seg', v: 'SI' })];
   function preguntasDe(tipo, motivo) { return ((CUESTIONARIO[tipo] || {})[motivo]) || GESTION; }
   // Valida un bloque de respuestas contra sus preguntas; devuelve las respuestas limpias
   function validarBloque(preg, resp, nombre) {
