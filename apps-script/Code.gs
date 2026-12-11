@@ -189,7 +189,7 @@ var NovCore = (function () {
       var c = S.find('COMs', 'codigo', codigo);
       if (!c || !activo(c)) throw err('COM no encontrado o inactivo.');
       if (s(c.unidad) !== unidad) throw err('Ese COM no pertenece al canal ' + unidad + '.', 'PERMISO');
-      validarCanal(unidad, s(req.clave), req.dispositivo, codigo);
+      // Sin clave: el COM elige su canal y su COM (cada ingreso queda registrado)
       var u = { rol: 'COM', codigo: codigo, unidad: s(c.unidad), zona: s(c.zona), nombre: s(c.nombre) };
       var t = S.newToken(); S.sessPut(t, u);
       ingreso('COM', unidad, codigo, req.dispositivo, 'OK');
@@ -368,6 +368,15 @@ var NovCore = (function () {
       sesion(req, ['ADMIN']);
       return S.all('Ingresos').sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; }).slice(0, 300);
     };
+    A.cambiarClave = function (req) {
+      var u = sesion(req, ['ADMIN']);
+      var usuario = s(req.usuario).toLowerCase(), clave = s(req.clave);
+      if (['sac', 'cartera', 'admin'].indexOf(usuario) < 0 || !S.find('Usuarios', 'usuario', usuario)) throw err('Usuario no válido.');
+      if (clave.length < 6) throw err('La clave debe tener al menos 6 caracteres.', 'VALIDACION');
+      S.update('Usuarios', 'usuario', usuario, { claveHash: S.hash('staff|' + usuario + '|' + clave), claveNueva: '' });
+      log('', nombreActor(u), 'Clave de usuario cambiada', usuario);
+      return true;
+    };
     A.canales = function (req) {
       sesion(req, ['ADMIN']);
       var conf = {}; S.all('Canales').forEach(function (c) { conf[s(c.unidad)] = !!(s(c.claveHash) || s(c.claveNueva)) && activo(c); });
@@ -479,7 +488,7 @@ var NovCore = (function () {
       return creadas;
     };
 
-    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1, cerrarSeguimiento: 1 };
+    var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1, cerrarSeguimiento: 1, cambiarClave: 1 };
 
     return {
       handle: function (req) {

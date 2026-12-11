@@ -196,10 +196,10 @@
       '<div class="chips" style="margin-bottom:22px">' + ST.cat.unidades.map(function (u) {
         return '<button class="chip' + (ST.unidadSel === u ? ' activo' : '') + '" data-unidad="' + esc(u) + '">' + esc(u) + '</button>';
       }).join('') + '</div>' +
-      '<div id="paso2"></div><div id="paso3"></div></main>';
+      '<div id="paso3"></div></main>';
     $('[data-volver]').onclick = function (e) { ir(e, portada); };
     $$('[data-unidad]').forEach(function (b) { b.onclick = function () { ST.unidadSel = b.dataset.unidad; ST.comBuscarLista = ''; loginCom(); }; });
-    if (ST.unidadSel) pintarClaveCanal();
+    if (ST.unidadSel) { ST.canalOk = ST.unidadSel; pintarListaCom(); }
   }
   function pintarClaveCanal() {
     $('#paso2').innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>2. Clave del canal ' + esc(ST.unidadSel) + '</h2></div>' +
@@ -221,7 +221,7 @@
   function pintarListaCom() {
     var ultimo = null; try { ultimo = JSON.parse(localStorage.getItem('nov_ultimoCom')); } catch (e) {}
     var p = $('#paso3');
-    p.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>3. ¿Quién eres?</h2></div>' +
+    p.innerHTML = '<div class="titulo-sec"><span class="marca"></span><h2>2. ¿Quién eres?</h2></div>' +
       '<input class="input buscador" id="bcom" placeholder="Buscar por código o zona…" value="' + esc(ST.comBuscarLista) + '">' +
       '<div class="lista-com" id="lcom"></div>';
     function pintar() {
@@ -758,7 +758,7 @@
       html += '<div class="filtros filtros-admin">' + selUnidad + selCom + selTipo +
         '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>' +
         '<button class="btn btn-linea btn-chico" id="bing">👥 Ingresos</button>' +
-        '<button class="btn btn-linea btn-chico" id="bclv">🔑 Claves de canal</button>' +
+        '<button class="btn btn-linea btn-chico" id="bclv">🔑 Claves de acceso</button>' +
         '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
         (ST.novs.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '<button class="btn btn-linea btn-chico" id="bcp">🧪 Cargar datos de prueba</button>') + '</div>' +
         '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
@@ -836,23 +836,24 @@
     }).catch(function (e) { toast(e.message, true); });
   }
   // Claves por canal (solo Admin)
+  // Claves de acceso de Gestión y Administración (solo Admin)
   function clavesCanal() {
-    apiCarga('canales', null, 'Cargando canales…').then(function (l) {
-      abrirModal('<h3>🔑 Claves de canal</h3>',
-        '<p class="ayuda" style="margin:0;color:var(--gris)">Cada canal tiene una clave que deben escribir sus COM para ingresar. Cámbiala cuando alguien deje el canal.</p>' +
-        l.map(function (c) {
-          return '<div class="tarjeta canal-fila"><div><b>' + esc(c.unidad) + '</b><div class="sub">' + (c.configurado ? '✓ Clave configurada' : '⚠ Sin clave: sus COM no pueden ingresar') + '</div></div>' +
-            '<input class="input" type="text" placeholder="Nueva clave" data-cv="' + esc(c.unidad) + '" autocomplete="off"><button class="btn btn-oro btn-chico" data-cg="' + esc(c.unidad) + '">Guardar</button></div>';
-        }).join(''), function (m) {
-        $$('[data-cg]', m).forEach(function (b) {
-          b.onclick = function () {
-            var u = b.dataset.cg, inp = $$('[data-cv]', m).filter(function (x) { return x.dataset.cv === u; })[0];
-            apiCarga('claveCanal', { unidad: u, clave: inp.value }, 'Guardando clave…').then(function () { toast('Clave de ' + u + ' actualizada.'); clavesCanal(); }).catch(function (e) { toast(e.message, true); });
-          };
-        });
+    var us = [['sac', '🧾 SAC'], ['cartera', '💰 Cartera'], ['admin', '🛡️ Administración']];
+    abrirModal('<h3>🔑 Claves de acceso</h3>',
+      '<p class="ayuda" style="margin:0;color:var(--gris)">Los COM entran sin clave (cada ingreso queda registrado en 👥 Ingresos). Aquí cambias las claves de SAC, Cartera y Administración.</p>' +
+      us.map(function (x) {
+        return '<div class="tarjeta canal-fila"><div><b>' + x[1] + '</b><div class="sub">usuario: ' + x[0] + '</div></div>' +
+          '<input class="input" type="text" placeholder="Nueva clave" data-cv="' + x[0] + '" autocomplete="off"><button class="btn btn-oro btn-chico" data-cg="' + x[0] + '">Guardar</button></div>';
+      }).join(''), function (m) {
+      $$('[data-cg]', m).forEach(function (b) {
+        b.onclick = function () {
+          var u = b.dataset.cg, inp = $$('[data-cv]', m).filter(function (x) { return x.dataset.cv === u; })[0];
+          apiCarga('cambiarClave', { usuario: u, clave: inp.value.trim() }, 'Guardando clave…').then(function () { toast('Clave de ' + u + ' actualizada.'); inp.value = ''; }).catch(function (e) { toast(e.message, true); });
+        };
       });
-    }).catch(function (e) { toast(e.message, true); });
+    });
   }
+
   function enPC() { return window.innerWidth >= 1100; }
   // En PC el detalle se abre en grande (casi pantalla completa, en dos columnas); en celular, como hoja normal
   function mostrarDetalle(titulo, cuerpo, alMontar) { abrirModal(titulo, cuerpo, alMontar, enPC() ? 'grande' : ''); }
