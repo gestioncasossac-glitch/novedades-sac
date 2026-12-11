@@ -511,6 +511,14 @@
     area.addEventListener('click', function (e) { if (e.target === area && z === 1) cerrar(); });
   }
   function bindFoto(c, n) {
+    var be = $('#verEvid', c);
+    if (be) be.onclick = function () {
+      be.disabled = true;
+      apiCarga('foto', { id: n.id, cual: 'evidencia' }, 'Cargando evidencia…').then(function (src) {
+        $('#evidBox', c).innerHTML = '<img class="foto-nov" src="' + src + '" alt="Evidencia de la respuesta ' + esc(n.id) + '"><div class="ayuda" style="font-size:12px;color:var(--gris)">🔍 Toca la imagen para verla en grande y hacer zoom.</div>';
+        $('#evidBox img', c).onclick = function () { verFotoGrande(src, 'Evidencia · ' + n.id); };
+      }).catch(function (e) { toast(e.message, true); be.disabled = false; });
+    };
     var b = $('#verFoto', c); if (!b) return;
     b.onclick = function () {
       apiCarga('foto', { id: n.id }, 'Cargando foto…').then(function (src) {
@@ -522,6 +530,7 @@
   function bloqueRespuesta(n) {
     if (!n.respuesta) return '';
     return '<div class="respuesta"><h4>💬 Respuesta de ' + esc(n.responsable) + '</h4><div class="texto-largo">' + esc(n.respuesta) + '</div>' +
+      (n.tieneEvidencia ? '<div id="evidBox" style="margin-top:10px"><button class="btn btn-linea btn-chico" id="verEvid">📎 Ver evidencia</button></div>' : '') +
       '<div class="ayuda" style="margin-top:8px;font-size:12.5px;color:var(--gris)">' + fecha(n.fechaRespuesta) + ' · tiempo de respuesta: <b>' + horas(n.hRespuesta) + '</b></div></div>';
   }
   function bloqueCalif(n) {
@@ -892,6 +901,28 @@
     else ctl = '<input class="input" type="text" maxlength="300" value="' + esc(val || '') + '"' + (p.ayuda ? ' placeholder="' + esc(p.ayuda) + '"' : '') + '>';
     return '<div class="q" data-k="' + k + '"' + (p.si ? ' data-si="' + bloque + '.' + p.si.id + '=' + p.si.v + '"' : '') + '><label>' + esc(p.txt) + req + '</label>' + ctl + (p.ayuda ? '<small>' + esc(p.ayuda) + '</small>' : '') + '</div>';
   }
+  // Evidencia opcional (cámara o galería) para las respuestas de SAC y Cartera
+  function htmlEvidencia(pre) {
+    return '<div class="campo evid"><span class="etq">📎 Evidencia (opcional) <span class="sub-cod">· la verá el COM</span></span><div class="foto-btns" id="' + pre + 'Btn">' +
+      '<label class="foto-btn"><input type="file" id="' + pre + 'Cam" accept="image/*" capture="environment" hidden>📷 Tomar foto</label>' +
+      '<label class="foto-btn"><input type="file" id="' + pre + 'Gal" accept="image/*" hidden>🖼️ Subir de galería</label></div><div id="' + pre + 'Prev"></div></div>';
+  }
+  function bindEvidencia(ctx, pre, inicial, alCambiar) {
+    var btns = $('#' + pre + 'Btn', ctx), prev = $('#' + pre + 'Prev', ctx); if (!btns) return;
+    function mostrar(d) {
+      alCambiar(d);
+      if (!d) { prev.innerHTML = ''; btns.classList.remove('oculto'); return; }
+      prev.innerHTML = '<div class="foto-prev"><img src="' + d + '" alt="Evidencia adjunta"><button type="button" aria-label="Quitar evidencia">✕</button></div>';
+      btns.classList.add('oculto');
+      $('button', prev).onclick = function () { $$('input', btns).forEach(function (i) { i.value = ''; }); mostrar(null); };
+      $('img', prev).onclick = function () { verFotoGrande(d, 'Evidencia adjunta'); };
+    }
+    $$('input', btns).forEach(function (inp) { inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      comprimirFoto(f).then(mostrar).catch(function () { toast('No se pudo leer la imagen.', true); });
+    }; });
+    if (inicial) mostrar(inicial);
+  }
   function formCuestionario(n) {
     var b = ST.cuestBorr[n.id] || (ST.cuestBorr[n.id] = { motivo: {}, comun: {}, resp: '' });
     return '<div class="tarjeta cuest" id="cuest">' +
@@ -901,6 +932,7 @@
       NovCore.COMUN.map(function (p) { return campoQ('comun', p, b.comun[p.id]); }).join('') +
       '<div class="paso-cab"><span class="paso-n">3</span><b>Respuesta para el COM</b><span class="paso-sub">lo único que verá el COM</span></div>' +
       '<textarea class="input" id="resp" maxlength="3000" placeholder="Escribe la respuesta o solución… (Ctrl + Enter para enviar)">' + esc(b.resp) + '</textarea>' +
+      htmlEvidencia('ev') +
       '<p class="ayuda" style="margin:8px 0 12px;font-size:12px;color:var(--gris)"><b class="req">*</b> Obligatorias. El cuestionario (pasos 1 y 2) solo lo ven SAC, Cartera y Administración.</p>' +
       '<button class="btn btn-oro btn-bloque" id="bresp">💬 Enviar respuesta</button></div>';
   }
@@ -919,6 +951,7 @@
     condiciones();
     var ta = $('#resp', box);
     ta.oninput = function () { b.resp = ta.value; };
+    bindEvidencia(box, 'ev', b.evid, function (d) { b.evid = d; });
     ta.onkeydown = function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#bresp', box).click(); } };
     $('#bresp', box).onclick = function () {
       var faltan = [];
@@ -928,7 +961,7 @@
       if (faltan.length) { faltan[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Faltan ' + faltan.length + ' preguntas obligatorias (marcadas en rojo).', true); }
       if (ta.value.trim().length < 5) { ta.focus(); return toast('Paso 3: escribe la respuesta para el COM.', true); }
       var bt = this; bt.disabled = true;
-      apiCarga('responder', { id: n.id, respuesta: ta.value.trim(), cuestionario: { motivo: b.motivo, comun: b.comun } }, 'Enviando respuesta…').then(function (r) {
+      apiCarga('responder', { id: n.id, respuesta: ta.value.trim(), cuestionario: { motivo: b.motivo, comun: b.comun }, evidencia: b.evid ? { datos: b.evid } : null }, b.evid ? 'Subiendo evidencia y enviando respuesta…' : 'Enviando respuesta…').then(function (r) {
         delete ST.cuestBorr[n.id]; reemplazar(r);
         toast(r.enSeguimiento ? 'Respuesta enviada. El caso queda en seguimiento hasta el ' + fmtDiaTxt(r.fechaCompromiso) + '.' : 'Respuesta enviada al COM.');
         detalleStaff(r.id); pintarStaff();
@@ -953,6 +986,7 @@
     return '<div class="tarjeta" id="fseg">' + avisoSeguimiento(n) +
       '<div class="campo" style="margin:12px 0"><label for="segRes">Resultado del seguimiento <b class="req">*</b></label><textarea class="input" id="segRes" maxlength="1000" placeholder="¿Qué se verificó o se hizo en el seguimiento?"></textarea></div>' +
       '<div class="campo" style="margin:0 0 12px"><label for="segResp">Respuesta final para el COM <b class="req">*</b></label><textarea class="input" id="segResp" maxlength="3000">' + esc(n.respuesta || '') + '</textarea></div>' +
+      htmlEvidencia('sg') + (n.tieneEvidencia ? '<p class="ayuda" style="margin:-4px 0 12px;font-size:12px;color:var(--gris)">Ya hay una evidencia; si adjuntas otra, la reemplaza.</p>' : '') +
       '<button class="btn btn-oro btn-bloque" id="bseg">✅ Cerrar seguimiento y responder</button></div>';
   }
 
@@ -993,13 +1027,14 @@
             .catch(function (e) { toast(e.message, true); bt.disabled = false; });
         };
         if (abierta) bindCuestionario(c, n);
+        var evSeg = null; bindEvidencia(c, 'sg', null, function (d) { evSeg = d; });
         var bs = $('#bseg', c);
         if (bs) bs.onclick = function () {
           var res = $('#segRes', c).value.trim(), rf = $('#segResp', c).value.trim();
           if (res.length < 5) return toast('Escribe el resultado del seguimiento.', true);
           if (rf.length < 5) return toast('Escribe la respuesta final para el COM.', true);
           bs.disabled = true;
-          apiCarga('cerrarSeguimiento', { id: n.id, resultado: res, respuesta: rf }, 'Cerrando seguimiento…').then(function (r) { reemplazar(r); toast('Seguimiento cerrado. El COM ya puede confirmar si se resolvió.'); detalleStaff(r.id); pintarStaff(); })
+          apiCarga('cerrarSeguimiento', { id: n.id, resultado: res, respuesta: rf, evidencia: evSeg ? { datos: evSeg } : null }, evSeg ? 'Subiendo evidencia y cerrando…' : 'Cerrando seguimiento…').then(function (r) { reemplazar(r); toast('Seguimiento cerrado. El COM ya puede confirmar si se resolvió.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); bs.disabled = false; });
         };
       });

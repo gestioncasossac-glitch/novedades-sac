@@ -624,3 +624,6 @@ body.modo-staff .cabecera .fila { max-width: none; padding-left: clamp(16px, 2vw
 .cal-barra { display: block; height: 100%; background: #1747C9; border-radius: 0 4px 4px 0; min-width: 2px; }
 .cal-val { font-size: 12px; color: var(--gris); text-align: right; }
 .cal-val b { color: var(--tinta); }
+
+.campo.evid { margin: 14px 0 12px; }
+.respuesta #evidBox .foto-nov { max-height: 320px; }

@@ -84,7 +84,7 @@ var NovCore = (function () {
     Novedades: ['id', 'fechaRegistro', 'unidad', 'comCodigo', 'comZona', 'comNombre', 'dt', 'codigoCliente', 'nombreCliente',
       'tipo', 'motivo', 'descripcion', 'estado', 'responsable', 'fechaToma', 'respuesta', 'fechaRespuesta',
       'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba', 'fotoId',
-      'cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'fechaCompromiso', 'resultadoSeguimiento', 'fechaSeguimiento'],
+      'cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'fechaCompromiso', 'resultadoSeguimiento', 'fechaSeguimiento', 'evidenciaId'],
     Historial: ['fecha', 'id', 'actor', 'accion', 'detalle'],
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
@@ -134,6 +134,7 @@ var NovCore = (function () {
       o.leidoCom = s(n.leidoCom) === 'SI';
       o.prueba = s(n.prueba) === 'SI';
       o.tieneFoto = !!s(n.fotoId);
+      o.tieneEvidencia = !!s(n.evidenciaId);
       o.hToma = n.fechaToma ? horasEntre(n.fechaRegistro, n.fechaToma) : null;
       o.hRespuesta = n.fechaRespuesta ? horasEntre(n.fechaRegistro, n.fechaRespuesta) : null;
       try { o.cuestionario = s(n.cuestionario) ? JSON.parse(n.cuestionario) : null; } catch (e) { o.cuestionario = null; }
@@ -324,8 +325,9 @@ var NovCore = (function () {
       var patch = { estado: seg ? E.SEG : E.RES, respuesta: r.slice(0, 3000), responsable: u.nombre, fechaRespuesta: t, leidoCom: '',
         cuestionario: JSON.stringify(cuest), causaRaiz: cm.causa, accionTomada: cm.accion, confirmada: cm.conf, fechaCompromiso: seg ? cm.segFecha : '' };
       if (!s(n.fechaToma)) patch.fechaToma = t;
+      if (req.evidencia && req.evidencia.datos) patch.evidenciaId = S.saveFoto(n.id + '-evidencia', req.evidencia.datos);
       S.update('Novedades', 'id', n.id, patch);
-      log(n.id, nombreActor(u), seg ? 'Respondida · en seguimiento' : 'Respondida', 'Causa: ' + cm.causa + ' · Acción: ' + cm.accion + (seg ? ' · compromiso ' + cm.segFecha : ''));
+      log(n.id, nombreActor(u), seg ? 'Respondida · en seguimiento' : 'Respondida', 'Causa: ' + cm.causa + ' · Acción: ' + cm.accion + (seg ? ' · compromiso ' + cm.segFecha : '') + (patch.evidenciaId ? ' · con evidencia' : ''));
       for (var k in patch) n[k] = patch[k];
       return decorar(n);
     };
@@ -340,8 +342,9 @@ var NovCore = (function () {
       if (res.length < 5) throw err('Escribe el resultado del seguimiento.', 'VALIDACION');
       if (r.length < 5) throw err('Escribe la respuesta final para el COM.', 'VALIDACION');
       var patch = { estado: E.RES, resultadoSeguimiento: res.slice(0, 1000), respuesta: r.slice(0, 3000), fechaSeguimiento: iso(), leidoCom: '' };
+      if (req.evidencia && req.evidencia.datos) patch.evidenciaId = S.saveFoto(n.id + '-evidencia-seg', req.evidencia.datos);
       S.update('Novedades', 'id', n.id, patch);
-      log(n.id, nombreActor(u), 'Seguimiento cerrado', res.slice(0, 120));
+      log(n.id, nombreActor(u), 'Seguimiento cerrado', res.slice(0, 120) + (patch.evidenciaId ? ' · con evidencia' : ''));
       for (var k in patch) n[k] = patch[k];
       return decorar(n);
     };
@@ -359,6 +362,10 @@ var NovCore = (function () {
       var u = sesion(req);
       var n = getNov(req.id);
       if (u.rol === 'COM' ? s(n.comCodigo) !== u.codigo : !puedeVerStaff(u, n)) throw err('No permitido.', 'PERMISO');
+      if (req.cual === 'evidencia') {
+        if (!s(n.evidenciaId)) throw err('Esta respuesta no tiene evidencia.');
+        return S.getFoto(s(n.evidenciaId));
+      }
       if (!s(n.fotoId)) throw err('Esta novedad no tiene foto.');
       return S.getFoto(s(n.fotoId));
     };
