@@ -769,7 +769,7 @@
         '<button class="btn btn-linea btn-chico" id="bing">👥 Ingresos</button>' +
         '<button class="btn btn-linea btn-chico" id="bclv">🔑 Claves de acceso</button>' +
         '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
-        (ST.novs.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '<button class="btn btn-linea btn-chico" id="bcp">🧪 Cargar datos de prueba</button>') + '</div>' +
+        (ST.novs.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '') + '</div>' +
         '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
         '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
         '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
