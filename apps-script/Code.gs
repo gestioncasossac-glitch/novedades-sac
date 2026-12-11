@@ -658,3 +658,15 @@ function vaciarNovedadesEHistorial() {
   ['Novedades', 'Historial'].forEach(function (n) { var sh = hoja_(n), last = sh.getLastRow(); if (last > 1) sh.deleteRows(2, last - 1); });
   SpreadsheetApp.getActive().toast('Novedades e Historial quedaron vacíos.', 'Novedades SAC', 8);
 }
+
+// Arranque en limpio para producción: vacía Novedades, Historial e Ingresos y manda a la papelera
+// las fotos/evidencias de Drive. Conserva COMs, Clientes, Canales y Usuarios. Ejecutar a mano desde el editor.
+function reiniciarParaProduccion() {
+  var filas = {};
+  ['Novedades', 'Historial', 'Ingresos'].forEach(function (n) { var sh = hoja_(n), last = sh.getLastRow(); filas[n] = Math.max(0, last - 1); if (last > 1) sh.deleteRows(2, last - 1); });
+  var fotos = 0, fid = PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS');
+  if (fid) { var it = DriveApp.getFolderById(fid).getFiles(); while (it.hasNext()) { it.next().setTrashed(true); fotos++; } }
+  var r = 'Borrado: ' + JSON.stringify(filas) + ' · fotos a la papelera: ' + fotos;
+  Logger.log(r);
+  return r;
+}
