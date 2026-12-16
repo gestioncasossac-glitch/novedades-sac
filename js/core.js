@@ -297,7 +297,7 @@ var NovCore = (function () {
     };
 
     A.tomar = function (req) {
-      var u = sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
+      var u = sesion(req, ['SAC', 'CARTERA']);
       var n = getNov(req.id);
       if (!puedeVerStaff(u, n)) throw err('Esta novedad no corresponde a tu área.', 'PERMISO');
       if (n.estado !== E.REG) return decorar(n);
@@ -310,7 +310,7 @@ var NovCore = (function () {
 
     // Respuesta con cuestionario: paso 1 (motivo) + paso 2 (común) + respuesta para el COM
     A.responder = function (req) {
-      var u = sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
+      var u = sesion(req, ['SAC', 'CARTERA']);
       var n = getNov(req.id);
       if (!puedeVerStaff(u, n)) throw err('Esta novedad no corresponde a tu área.', 'PERMISO');
       if (n.estado !== E.REG && n.estado !== E.REV) throw err('Esta novedad ya fue respondida.');
@@ -334,7 +334,7 @@ var NovCore = (function () {
 
     // Cierre del seguimiento: resultado + respuesta final; pasa a Respondida para que el COM confirme
     A.cerrarSeguimiento = function (req) {
-      var u = sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
+      var u = sesion(req, ['SAC', 'CARTERA']);
       var n = getNov(req.id);
       if (!puedeVerStaff(u, n)) throw err('Esta novedad no corresponde a tu área.', 'PERMISO');
       if (n.estado !== E.SEG) throw err('Esta novedad no está en seguimiento.');
@@ -378,7 +378,7 @@ var NovCore = (function () {
     A.cambiarClave = function (req) {
       var u = sesion(req, ['ADMIN']);
       var usuario = s(req.usuario).toLowerCase(), clave = s(req.clave);
-      if (['sac', 'cartera', 'admin'].indexOf(usuario) < 0 || !S.find('Usuarios', 'usuario', usuario)) throw err('Usuario no válido.');
+      if (usuario !== 'admin' || !S.find('Usuarios', 'usuario', usuario)) throw err('Administración solo puede cambiar su propia clave.', 'PERMISO');
       if (clave.length < 6) throw err('La clave debe tener al menos 6 caracteres.', 'VALIDACION');
       S.update('Usuarios', 'usuario', usuario, { claveHash: S.hash('staff|' + usuario + '|' + clave), claveNueva: '' });
       log('', nombreActor(u), 'Clave de usuario cambiada', usuario);
@@ -391,6 +391,7 @@ var NovCore = (function () {
     };
     A.claveCanal = function (req) {
       var u = sesion(req, ['ADMIN']);
+      throw err('Administración es solo de consulta.', 'PERMISO');
       var unidad = s(req.unidad), clave = s(req.clave);
       if (A.catalogo().unidades.indexOf(unidad) < 0) throw err('Canal no válido.');
       if (clave.length < 4) throw err('La clave debe tener al menos 4 caracteres.', 'VALIDACION');
@@ -404,6 +405,7 @@ var NovCore = (function () {
     /* ---------- Administración: eliminar y datos de prueba ---------- */
     A.eliminar = function (req) {
       var u = sesion(req, ['ADMIN']);
+      throw err('Administración es solo de consulta.', 'PERMISO');
       var n = getNov(req.id);
       S.removeWhere('Novedades', function (x) { return s(x.id) === n.id; });
       log(n.id, nombreActor(u), 'Eliminada', (n.nombreCliente || n.codigoCliente) + ' · ' + (TIPOS[n.tipo] || n.tipo) + ' · ' + n.motivo + ' · COM ' + n.comCodigo);
@@ -412,6 +414,7 @@ var NovCore = (function () {
 
     A.borrarPrueba = function (req) {
       var u = sesion(req, ['ADMIN']);
+      throw err('Administración es solo de consulta.', 'PERMISO');
       var ids = {};
       S.all('Novedades').forEach(function (n) { if (s(n.prueba) === 'SI') ids[s(n.id)] = 1; });
       var cant = S.removeWhere('Novedades', function (n) { return s(n.prueba) === 'SI'; });
@@ -422,6 +425,7 @@ var NovCore = (function () {
 
     A.cargarPrueba = function (req) {
       var u = sesion(req, ['ADMIN']);
+      throw err('Administración es solo de consulta.', 'PERMISO');
       if (S.all('Novedades').some(function (n) { return s(n.prueba) === 'SI'; })) throw err('Ya hay datos de prueba cargados. Bórralos primero.');
       var coms = S.all('COMs').filter(activo), porUnidad = {};
       coms.forEach(function (c) { (porUnidad[s(c.unidad)] = porUnidad[s(c.unidad)] || []).push(c); });

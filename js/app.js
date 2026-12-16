@@ -767,9 +767,9 @@
       html += '<div class="filtros filtros-admin">' + selUnidad + selCom + selTipo +
         '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>' +
         '<button class="btn btn-linea btn-chico" id="bing">👥 Ingresos</button>' +
-        '<button class="btn btn-linea btn-chico" id="bclv">🔑 Claves de acceso</button>' +
+        '<button class="btn btn-linea btn-chico" id="bclv">🔑 Mi clave</button>' +
         '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
-        (ST.novs.some(function (n) { return n.prueba; }) ? '<button class="btn btn-rojo btn-chico" id="bbp">🧹 Borrar datos de prueba</button>' : '') + '</div>' +
+        '</div>' +
         '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
         '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
         '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
@@ -847,9 +847,9 @@
   // Claves por canal (solo Admin)
   // Claves de acceso de Gestión y Administración (solo Admin)
   function clavesCanal() {
-    var us = [['sac', '🧾 SAC'], ['cartera', '💰 Cartera'], ['admin', '🛡️ Administración']];
+    var us = [['admin', '🛡️ Administración']];
     abrirModal('<h3>🔑 Claves de acceso</h3>',
-      '<p class="ayuda" style="margin:0;color:var(--gris)">Los COM entran sin clave (cada ingreso queda registrado en 👥 Ingresos). Aquí cambias las claves de SAC, Cartera y Administración.</p>' +
+      '<p class="ayuda" style="margin:0;color:var(--gris)">Los COM entran sin clave (cada ingreso queda registrado en 👥 Ingresos). Aquí cambias tu clave de Administración. Las claves de SAC y Cartera solo se cambian desde soporte.</p>' +
       us.map(function (x) {
         return '<div class="tarjeta canal-fila"><div><b>' + x[1] + '</b><div class="sub">usuario: ' + x[0] + '</div></div>' +
           '<input class="input" type="text" placeholder="Nueva clave" data-cv="' + x[0] + '" autocomplete="off"><button class="btn btn-oro btn-chico" data-cg="' + x[0] + '">Guardar</button></div>';
@@ -993,17 +993,19 @@
   function detalleStaff(id) {
     var n = ST.novs.filter(function (x) { return x.id === id; })[0]; if (!n) return;
     var abierta = n.estado === E.REG || n.estado === E.REV;
+    var soloVer = ST.user.rol === 'ADMIN';
     ST.selId = id; $$('tr.fila').forEach(function (tr) { tr.classList.toggle('sel', tr.dataset.nov === id); });
     var pos = (ST.listaIds || []).indexOf(id), tot = (ST.listaIds || []).length;
     mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado) + tagPrueba(n) + (pos >= 0 && enPC() ? '<span class="det-nav"><button data-nav="-1" title="Anterior (↑)">‹</button>' + (pos + 1) + ' de ' + tot + '<button data-nav="1" title="Siguiente (↓)">›</button></span>' : ''),
       '<div class="det-grid"><div class="det-col">' +
       '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) + bloqueCuestionario(n) +
       '</div><div class="det-col">' +
-      (n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
-      (abierta ? formCuestionario(n) : '') +
-      (n.enSeguimiento ? formSeguimiento(n) : '') +
+      (soloVer ? '<div class="tarjeta ayuda" style="color:var(--gris)">👁️ Vista de consulta: Administración ve el caso, pero solo SAC o Cartera pueden tomarlo y responderlo.</div>' : '') +
+      (!soloVer && n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
+      (!soloVer && abierta ? formCuestionario(n) : '') +
+      (!soloVer && n.enSeguimiento ? formSeguimiento(n) : '') +
       bloqueHistorial() +
-      (ST.user.rol === 'ADMIN' ? '<button class="btn btn-rojo-linea btn-bloque" id="belim">🗑 Eliminar novedad</button>' : '') + '</div></div>',
+      '</div></div>',
       function (c) {
         cargarHistorial(c, n.id); bindFoto(c, n);
         if (enPC()) {
@@ -1026,7 +1028,7 @@
           apiCarga('tomar', { id: n.id }, 'Tomando caso…').then(function (r) { reemplazar(r); toast('Caso tomado: ahora está En revisión.'); detalleStaff(r.id); pintarStaff(); })
             .catch(function (e) { toast(e.message, true); bt.disabled = false; });
         };
-        if (abierta) bindCuestionario(c, n);
+        if (abierta && !soloVer) bindCuestionario(c, n);
         var evSeg = null; bindEvidencia(c, 'sg', null, function (d) { evSeg = d; });
         var bs = $('#bseg', c);
         if (bs) bs.onclick = function () {
