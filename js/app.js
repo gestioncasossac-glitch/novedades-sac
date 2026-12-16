@@ -982,7 +982,10 @@
     $$('.q', box).forEach(function (q) {
       var k = q.dataset.k;
       $$('.sn-q button', q).forEach(function (bt) { bt.onclick = function () { poner(k, bt.dataset.v); $$('.sn-q button', q).forEach(function (x) { x.classList.toggle('activo', x === bt); }); q.classList.remove('falta'); condiciones(); }; });
-      var inp = $('select, input', q); if (inp) inp.oninput = inp.onchange = function () { poner(k, inp.value.trim()); q.classList.remove('falta'); condiciones(); };
+      var inp = $('select, input', q); if (inp) inp.oninput = inp.onchange = function () {
+        if (/\.rrn$/.test(k)) { var pos = inp.selectionStart; inp.value = inp.value.toUpperCase(); try { inp.setSelectionRange(pos, pos); } catch (e) {} }
+        poner(k, inp.value.trim()); q.classList.remove('falta'); condiciones();
+      };
     });
     condiciones();
     var ta = $('#resp', box);

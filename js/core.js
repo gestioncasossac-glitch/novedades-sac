@@ -22,7 +22,6 @@ var NovCore = (function () {
   var CUESTIONARIO = {
     DOCUMENTOS: {
       'Factura no entregada': [q('fg', '¿La factura está generada en el sistema?', 'sn', 1), q('nf', 'Número de factura', 'texto', 1, null, { id: 'fg', v: 'SI' }),
-        q('rr', '¿Fue responsabilidad del RR?', 'sn', 1), q('rrn', 'Nombre del RR', 'texto', 1, null, { id: 'rr', v: 'SI' }, 'Formato: Nombre y Apellido'),
         q('me', '¿Por qué medio se envía?', 'lista', 1, ['Física con el próximo despacho', 'Correo', 'WhatsApp'], { id: 'fg', v: 'SI' }), q('co', '¿El cliente tiene correo registrado?', 'sn', 0)],
       'Factura con error': [q('de', '¿Qué dato está errado?', 'lista', 1, ['NIT', 'Razón social', 'Valores', 'Productos', 'Fecha', 'Otro']), q('ar', '¿Se anuló y se reemitió la factura?', 'sn', 1),
         q('nn', 'Número de la nueva factura', 'texto', 1, null, { id: 'ar', v: 'SI' }), q('or', '¿Dónde se originó el error?', 'lista', 1, ['Comercial', 'Facturación', 'Sistema'])],
@@ -59,8 +58,23 @@ var NovCore = (function () {
   };
   var CAUSAS = ['Cargue o alistamiento', 'Transporte o conductor', 'Facturación', 'Sistema', 'Comercial (COM)', 'Cliente', 'Otra'];
   var ACCIONES = ['Reposición', 'Nota crédito', 'Ajuste en sistema', 'Reenvío de documento', 'Recogida', 'No procede', 'Otra'];
-  var COMUN = [q('conf', '¿Se confirmó la novedad?', 'lista', 1, ['Sí', 'No', 'Parcial']), q('causa', 'Causa raíz', 'lista', 1, CAUSAS), q('accion', 'Acción tomada', 'lista', 1, ACCIONES),
+  var COMUN = [q('conf', '¿Se confirmó la novedad?', 'lista', 1, ['Sí', 'No', 'Parcial']),
+    q('rr', '¿El responsable es el Responsable de Reparto (RR)?', 'sn', 1),
+    q('rrn', 'Nombre del Responsable de Reparto', 'texto', 1, null, { id: 'rr', v: 'SI' }, 'PRIMER APELLIDO PRIMER NOMBRE, todo en mayúscula · ej: GARCIA JUAN'),
+    q('causa', 'Causa raíz', 'lista', 1, CAUSAS), q('accion', 'Acción tomada', 'lista', 1, ACCIONES),
     q('seg', '¿Requiere seguimiento?', 'sn', 1), q('segFecha', 'Fecha de compromiso del seguimiento', 'fecha', 1, null, { id: 'seg', v: 'SI' })];
+  // Toda lista con opción "Otro"/"Otra" pide a continuación cuál (texto obligatorio solo si se elige esa opción)
+  function conCual(preg) {
+    var out = [];
+    preg.forEach(function (p) {
+      out.push(p);
+      var otra = p.tipo === 'lista' && p.ops ? p.ops.filter(function (o) { return o === 'Otro' || o === 'Otra'; })[0] : null;
+      if (otra) out.push(q(p.id + 'Cual', '¿Cuál ' + otra.toLowerCase() + '? Especifica', 'texto', 1, null, { id: p.id, v: otra }));
+    });
+    return out;
+  }
+  Object.keys(CUESTIONARIO).forEach(function (t) { Object.keys(CUESTIONARIO[t]).forEach(function (m) { CUESTIONARIO[t][m] = conCual(CUESTIONARIO[t][m]); }); });
+  COMUN = conCual(COMUN);
   function preguntasDe(tipo, motivo) { return ((CUESTIONARIO[tipo] || {})[motivo]) || GESTION; }
   // Valida un bloque de respuestas contra sus preguntas; devuelve las respuestas limpias
   function validarBloque(preg, resp, nombre) {
@@ -73,7 +87,10 @@ var NovCore = (function () {
       if (p.tipo === 'lista' && p.ops.indexOf(v) < 0) throw err(nombre + ': opción no válida en "' + p.txt + '".', 'VALIDACION');
       if (p.tipo === 'num' && !/^-?\d+([.,]\d+)?$/.test(v)) throw err(nombre + ': "' + p.txt + '" debe ser un número.', 'VALIDACION');
       if (p.tipo === 'fecha' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw err(nombre + ': "' + p.txt + '" debe ser una fecha.', 'VALIDACION');
-      if (p.id === 'rrn' && !/^\S+\s+\S+/.test(v)) throw err(nombre + ': escribe el nombre del RR como Nombre y Apellido.', 'VALIDACION');
+      if (p.id === 'rrn') {
+        v = v.toUpperCase().replace(/\s+/g, ' ');
+        if (!/^[A-ZÁÉÍÓÚÑÜ]+( [A-ZÁÉÍÓÚÑÜ]+)+$/.test(v)) throw err(nombre + ': escribe el nombre del Responsable de Reparto como PRIMER APELLIDO PRIMER NOMBRE, en mayúscula (ej: GARCIA JUAN).', 'VALIDACION');
+      }
       out[p.id] = v.slice(0, 300);
     });
     return out;
