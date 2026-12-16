@@ -377,6 +377,7 @@ var NovCore = (function () {
     };
     A.cambiarClave = function (req) {
       var u = sesion(req, ['ADMIN']);
+      throw err('Las claves solo las cambia el responsable de la app.', 'PERMISO');
       var usuario = s(req.usuario).toLowerCase(), clave = s(req.clave);
       if (usuario !== 'admin' || !S.find('Usuarios', 'usuario', usuario)) throw err('Administración solo puede cambiar su propia clave.', 'PERMISO');
       if (clave.length < 6) throw err('La clave debe tener al menos 6 caracteres.', 'VALIDACION');

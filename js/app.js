@@ -767,7 +767,6 @@
       html += '<div class="filtros filtros-admin">' + selUnidad + selCom + selTipo +
         '<button class="btn btn-linea btn-chico" id="brf">↻ Actualizar</button>' +
         '<button class="btn btn-linea btn-chico" id="bing">👥 Ingresos</button>' +
-        '<button class="btn btn-linea btn-chico" id="bclv">🔑 Mi clave</button>' +
         '<button class="btn btn-azul btn-chico" id="bcsv">⬇ Exportar CSV</button>' +
         '</div>' +
         '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
@@ -812,7 +811,6 @@
       $('#bverTabla').onclick = function () { ST.tablaAbierta = !ST.tablaAbierta; pintarStaff(); if (ST.tablaAbierta) $('.tabla-plegable').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       $('#bcsv').onclick = exportarCSV;
       $('#bing').onclick = verIngresos;
-      $('#bclv').onclick = clavesCanal;
       var bcp = $('#bcp'), bbp = $('#bbp');
       if (bcp) bcp.onclick = function () {
         confirmar('Se van a crear 17 novedades de prueba en las 4 unidades, con COM y clientes reales, en todos los estados y con los 3 tipos. Los COM las verán en "Mis novedades" hasta que las borres.', 'Cargar datos de prueba').then(function (si) {

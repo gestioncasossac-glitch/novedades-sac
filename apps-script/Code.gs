@@ -377,6 +377,7 @@ var NovCore = (function () {
     };
     A.cambiarClave = function (req) {
       var u = sesion(req, ['ADMIN']);
+      throw err('Las claves solo las cambia el responsable de la app.', 'PERMISO');
       var usuario = s(req.usuario).toLowerCase(), clave = s(req.clave);
       if (usuario !== 'admin' || !S.find('Usuarios', 'usuario', usuario)) throw err('Administración solo puede cambiar su propia clave.', 'PERMISO');
       if (clave.length < 6) throw err('La clave debe tener al menos 6 caracteres.', 'VALIDACION');
@@ -673,4 +674,12 @@ function reiniciarParaProduccion() {
   var r = 'Borrado: ' + JSON.stringify(filas) + ' · fotos a la papelera: ' + fotos;
   Logger.log(r);
   return r;
+}
+
+// Cambio de claves de SAC, Cartera o Administración: solo desde este editor (la app ya no lo permite).
+function fijarClaveStaff_(usuario, clave) {
+  if (['sac', 'cartera', 'admin'].indexOf(usuario) < 0 || String(clave).length < 6) throw new Error('Usuario o clave no válidos.');
+  var S = SheetStore_();
+  S.update('Usuarios', 'usuario', usuario, { claveHash: S.hash('staff|' + usuario + '|' + clave), claveNueva: '' });
+  return usuario + ': clave actualizada';
 }
