@@ -627,3 +627,19 @@ body.modo-staff .cabecera .fila { max-width: none; padding-left: clamp(16px, 2vw
 
 .campo.evid { margin: 14px 0 12px; }
 .respuesta #evidBox .foto-nov { max-height: 320px; }
+
+/* Novedades por motivo */
+.mot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 32px; }
+@media (max-width: 900px) { .mot-grid { grid-template-columns: 1fr; } }
+.mot-tit { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--tinta); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--linea); }
+.mot-tit i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.mot-tit b { margin-left: auto; font-size: 15px; }
+.mot-col .cal-fila { grid-template-columns: minmax(120px, 190px) 1fr 64px; }
+.mot-col .cal-fila.cero .cal-lbl, .mot-col .cal-fila.cero .cal-val { opacity: .55; }
+
+/* Novedad recién registrada (COM) */
+.nov.recien { position: relative; outline: 3px solid #D99A00; outline-offset: 2px; animation: recienPulso 1.2s ease-in-out 4; background: #FFF8E6; }
+@keyframes recienPulso { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,154,0,.55); } 50% { box-shadow: 0 0 0 10px rgba(217,154,0,0); } }
+.recien-tag { display: inline-block; margin-bottom: 6px; font-size: 11.5px; font-weight: 800; color: #7A5200; background: #FFE7A3; border-radius: 999px; padding: 3px 10px; }
+@media (prefers-reduced-motion: reduce) { .nov.recien { animation: none; } }
+.mot-col .cal-fila.cero .cal-barra { min-width: 0; }

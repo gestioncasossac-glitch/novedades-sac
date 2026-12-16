@@ -425,12 +425,20 @@
     });
   }
   function exito(n) {
-    abrirModal('<h3>¡Listo!</h3>', '<div class="exito"><img src="assets/chigui.webp" alt=""><h2>Novedad registrada</h2>' +
+    var seg = 6, t = null;
+    function irALista() {
+      clearInterval(t); if (!$modal.innerHTML && ST.comTab === 'lista') return;
+      cerrarModal(); ST.resaltar = n.id; ST.comFiltro = 'curso'; ST.comBuscar = ''; ST.comTab = 'lista'; pintarCom();
+    }
+    abrirModal('<h3>¡Listo!</h3>', '<div class="exito"><img src="assets/chigui.webp" alt=""><h2>Novedad registrada correctamente</h2>' +
       '<div class="idgrande">' + esc(n.id) + '</div><p style="margin:0 0 16px;color:var(--gris)">' + esc(n.tipoNombre) + ' · ' + esc(n.motivo) + '<br>Te avisaremos aquí cuando tenga respuesta.</p>' +
-      '<div style="display:grid;gap:10px"><button class="btn btn-oro" data-otra>Registrar otra</button><button class="btn btn-linea" data-ver>Ver mis novedades</button></div></div>', function (c) {
-      $('[data-otra]', c).onclick = function () { cerrarModal(); pintarNueva(); };
-      $('[data-ver]', c).onclick = function () { cerrarModal(); ST.comTab = 'lista'; pintarCom(); };
+      '<button class="btn btn-oro btn-bloque" data-ver>Ver en mis novedades · <span id="cuenta">' + seg + '</span> s</button></div>', function (c) {
+      $('[data-ver]', c).onclick = irALista;
     });
+    t = setInterval(function () {
+      seg--; var el = $('#cuenta'); if (el) el.textContent = seg;
+      if (seg <= 0 || !$modal.innerHTML) irALista();
+    }, 1000);
   }
 
   /* ----- Mis novedades ----- */
@@ -456,6 +464,15 @@
     $$('[data-g]').forEach(function (b) { b.onclick = function () { ST.comFiltro = b.dataset.g; pintarListaNovs(); }; });
     var bn = $('#bnov'); bn.oninput = function (e) { ST.comBuscar = e.target.value; var pos = e.target.selectionStart; pintarListaNovs(); var nb = $('#bnov'); nb.focus(); nb.setSelectionRange(pos, pos); };
     $$('[data-nov]').forEach(function (b) { b.onclick = function () { detalleCom(b.dataset.nov); }; });
+    // Resalta unos segundos la novedad recién creada, para que el COM vea que ya quedó y no la repita
+    if (ST.resaltar) {
+      var card = $$('[data-nov]').filter(function (b) { return b.dataset.nov === ST.resaltar; })[0];
+      if (card) {
+        card.classList.add('recien'); card.insertAdjacentHTML('afterbegin', '<span class="recien-tag">✓ Recién registrada</span>');
+        setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
+        clearTimeout(ST.tResaltar); ST.tResaltar = setTimeout(function () { ST.resaltar = null; $$('.nov.recien').forEach(function (x) { x.classList.remove('recien'); var tg = $('.recien-tag', x); if (tg) tg.remove(); }); }, 6000);
+      }
+    }
   }
   function tarjetaNov(n) {
     var nuevo = (n.estado === E.RES || n.estado === E.SEG) && !n.leidoCom;
@@ -647,6 +664,27 @@
     }).join('') + '</div></div>';
   }
 
+  // Cantidad de novedades por motivo, agrupadas por área (incluye motivos sin casos)
+  function graficoMotivos(base) {
+    var tipos = ['DOCUMENTOS', 'ENTREGA', 'CARTERA'];
+    var grupos = tipos.map(function (k) {
+      var sub = base.filter(function (n) { return n.tipo === k; });
+      var filas = NovCore.MOTIVOS[k].map(function (m) { return { m: m, n: sub.filter(function (x) { return x.motivo === m; }).length }; })
+        .sort(function (a, b) { return b.n - a.n; });
+      return { k: k, tot: sub.length, filas: filas };
+    });
+    var max = Math.max(1, Math.max.apply(null, grupos.map(function (g) { return g.filas.length ? g.filas[0].n : 0; })));
+    return '<div class="graf tarjeta"><div class="graf-tit">Novedades por motivo<span class="leyenda">' + base.length + ' casos · % dentro de cada área</span></div><div class="mot-grid">' +
+      grupos.map(function (g) {
+        return '<div class="mot-col"><div class="mot-tit"><i style="background:' + COLOR_AREA[g.k] + '"></i>' + ICONO[g.k] + ' ' + NOMBRE_AREA[g.k] + '<b>' + g.tot + '</b></div>' +
+          g.filas.map(function (f) {
+            var pct = g.tot ? Math.round(f.n * 100 / g.tot) : 0;
+            return '<div class="cal-fila' + (f.n ? '' : ' cero') + '" title="' + esc(f.m) + ': ' + f.n + ' (' + pct + '% de ' + NOMBRE_AREA[g.k] + ')"><span class="cal-lbl">' + esc(f.m) + '</span>' +
+              '<span class="cal-pista"><span class="cal-barra" style="width:' + (f.n / max * 100) + '%;background:' + COLOR_AREA[g.k] + '"></span></span><span class="cal-val"><b>' + f.n + '</b> · ' + pct + '%</span></div>';
+          }).join('') + '</div>';
+      }).join('') + '</div></div>';
+  }
+
   // Tendencia diaria (últimos 14 días): cargadas vs resueltas (confirmadas "Sí" por el COM)
   function graficoTendencia(base) {
     var D = 14, dias = [], hoy = Date.now();
@@ -780,7 +818,7 @@
           '<div class="area-fila"><span><i style="background:#7C3AED"></i>Documentos</span><b>' + cta('DOCUMENTOS') + '</b></div></div>' +
         '<div class="kpi' + (segV ? ' alerta' : '') + '"><small>Seguimientos</small><b>' + segAll + '</b><span>' + (segV ? segV + ' vencidos' : 'ninguno vencido ✓') + '</span></div>' +
         '<div class="kpi"><small>Última semana</small><b>' + carg7 + ' <em>vs</em> ' + res7 + '</b><span>cargadas vs resueltas (7 días)</span></div></div>' +
-        '<div class="graficos">' + graficoAreas(all) + graficoTendencia(all) + graficoEstados(all) + graficoCalidad(all) + '</div>' +
+        '<div class="graficos">' + graficoAreas(all) + graficoMotivos(all) + graficoTendencia(all) + graficoEstados(all) + graficoCalidad(all) + '</div>' +
         '<button class="btn btn-linea btn-bloque ver-tabla" id="bverTabla">' + (ST.tablaAbierta ? '▲ Ocultar tabla detalle' : '▼ Ver tabla detalle') + ' <span class="n">' + all.length + ' casos</span></button>';
     }
     if (admin) html += '<div class="tabla-plegable' + (ST.tablaAbierta ? '' : ' oculto') + '">';
