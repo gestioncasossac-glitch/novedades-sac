@@ -59,6 +59,18 @@ function SheetStore_() {
       for (var i = 0; i < T.rows.length; i++) if (String(T.rows[i][campo]).trim() === String(valor)) return limpio(T.rows[i]);
       return null;
     },
+    // Búsqueda exacta en una columna sin leer toda la hoja (para tablas grandes como DTs)
+    findAll: function (t, campo, valor) {
+      var sh = hoja_(t), last = sh.getLastRow(), nc = sh.getLastColumn();
+      if (last < 2 || !String(valor)) return [];
+      var head = sh.getRange(1, 1, 1, nc).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+      var c = head.indexOf(campo); if (c < 0) return [];
+      return sh.getRange(2, c + 1, last - 1, 1).createTextFinder(String(valor)).matchEntireCell(true).findAll().map(function (cell) {
+        var fila = sh.getRange(cell.getRow(), 1, 1, nc).getDisplayValues()[0], o = {};
+        head.forEach(function (h, j) { if (h) o[h] = fila[j]; });
+        return o;
+      });
+    },
     append: function (t, obj) {
       var T = tabla(t);
       var fila = T.head.map(function (h) { return obj[h] === undefined ? '' : String(obj[h]); });
@@ -182,4 +194,12 @@ function estadoAlmacenamiento() {
   r.celdas = celdas + ' de 10.000.000';
   Logger.log(JSON.stringify(r, null, 1));
   return r;
+}
+
+// Carga la asistencia (DT → RR) en la pestaña DTs. Recibe filas [dt, fecha, placa, rr]; reemplaza lo que haya.
+function cargarDTs_(filas) {
+  var sh = hoja_('DTs');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+  sh.getRange(2, 1, filas.length, 4).setNumberFormat(TEXTO).setValues(filas.map(function (f) { return f.map(String); }));
+  return 'DTs cargados: ' + filas.length;
 }

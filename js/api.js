@@ -28,6 +28,7 @@ var API = (function () {
       Canales: unidades.map(function (u) { return { unidad: u, claveHash: '', claveNueva: 'demo', activo: 'SI' }; }),
       Ingresos: [],
       Fotos: {},
+      DTs: [{ dt: '8000000001', fecha: '2026-12-01', placa: 'ABC123', rr: 'PEREZ GOMEZ JUAN CARLOS' }, { dt: '8000000002', fecha: '2026-12-02', placa: 'XYZ987', rr: 'RAMIREZ SOTO ANDRES' }],
       Clientes: [
         { codigo: '10000001', nombre: 'Tienda El Llanero', unidad: 'Metro Centro', comCodigo: 'COMDEMO21' },
         { codigo: '10000002', nombre: 'Minimercado La Palma', unidad: 'Metro Sur', comCodigo: 'COMDEMO41' },
@@ -69,7 +70,7 @@ var API = (function () {
   function storeDemo() {
     var D = cargar();
     return {
-      all: function (t) { return copia(D[t] || []); },
+      all: function (t) { if (t === 'DTs' && !D.DTs) D.DTs = [{ dt: '8000000001', fecha: '2026-12-01', placa: 'ABC123', rr: 'PEREZ GOMEZ JUAN CARLOS' }]; return copia(D[t] || []); },
       find: function (t, c, v) { var r = (D[t] || []).filter(function (x) { return String(x[c]).trim() === String(v); })[0]; return copia(r); },
       append: function (t, o) { (D[t] = D[t] || []).push(copia(o)); guardar(D); },
       update: function (t, c, v, p) { var r = (D[t] || []).filter(function (x) { return String(x[c]).trim() === String(v); })[0]; if (!r) throw new Error('No encontrado'); for (var k in p) r[k] = String(p[k]); guardar(D); },

@@ -59,6 +59,7 @@ var NovCore = (function () {
   var CAUSAS = ['Cargue o alistamiento', 'Transporte o conductor', 'Facturación', 'Sistema', 'Comercial (COM)', 'Cliente', 'Otra'];
   var ACCIONES = ['Reposición', 'Nota crédito', 'Ajuste en sistema', 'Reenvío de documento', 'Recogida', 'No procede', 'Otra'];
   var COMUN = [q('conf', '¿Se confirmó la novedad?', 'lista', 1, ['Sí', 'No', 'Parcial']),
+    q('dt', 'DT de la novedad', 'texto', 0, null, null, 'Opcional · al escribirlo te mostramos el Responsable de Reparto (RR) de ese viaje'),
     q('rr', '¿El responsable es el Responsable de Reparto (RR)?', 'sn', 1),
     q('rrn', 'Nombre del Responsable de Reparto', 'texto', 1, null, { id: 'rr', v: 'SI' }, 'PRIMER APELLIDO PRIMER NOMBRE, todo en mayúscula · ej: GARCIA JUAN'),
     q('causa', 'Causa raíz', 'lista', 1, CAUSAS), q('accion', 'Acción tomada', 'lista', 1, ACCIONES),
@@ -106,6 +107,7 @@ var NovCore = (function () {
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
     Clientes: ['codigo', 'nombre', 'unidad', 'comCodigo'],
+    DTs: ['dt', 'fecha', 'placa', 'rr'],
     Canales: ['unidad', 'claveHash', 'claveNueva', 'activo'],
     Ingresos: ['fecha', 'perfil', 'unidad', 'usuario', 'dispositivo', 'resultado']
   };
@@ -139,6 +141,11 @@ var NovCore = (function () {
       if (!f) return '';
       if (f.fileId) return s(f.fileId);          // ya guardada antes de entrar al candado
       return f.datos ? S.saveFoto(nombre, validarFoto(f.datos)) : '';
+    }
+    // "ROJAS DIAZ JULIAN DAVID" → "ROJAS JULIAN" (primer apellido + primer nombre); SAC/Cartera pueden corregirlo
+    function nombreCorto(full) {
+      var w = s(full).toUpperCase().split(/\s+/).filter(String);
+      return w.length >= 3 ? w[0] + ' ' + w[2] : w.join(' ');
     }
     function getNov(id) {
       var n = S.find('Novedades', 'id', s(id));
@@ -326,6 +333,16 @@ var NovCore = (function () {
         .map(decorar).sort(function (a, b) { return a.fechaRegistro < b.fechaRegistro ? 1 : -1; });
     };
 
+    // Busca en la asistencia (pestaña DTs) quién fue el Responsable de Reparto de un DT
+    A.buscarDT = function (req) {
+      sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
+      var v = s(req.dt).replace(/\D/g, '');
+      if (v.length < 6) throw err('Escribe el número de DT completo.', 'VALIDACION');
+      var regs = S.findAll ? S.findAll('DTs', 'dt', v) : S.all('DTs').filter(function (r) { return s(r.dt) === v; });
+      return regs.map(function (r) { return { dt: s(r.dt), fecha: s(r.fecha), placa: s(r.placa), rr: s(r.rr).toUpperCase(), rrSugerido: nombreCorto(r.rr) }; })
+        .sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });
+    };
+
     A.tomar = function (req) {
       var u = sesion(req, ['SAC', 'CARTERA']);
       var n = getNov(req.id);
@@ -347,6 +364,7 @@ var NovCore = (function () {
       var c = req.cuestionario || {};
       var m = validarBloque(preguntasDe(n.tipo, n.motivo), c.motivo, 'Paso 1');
       var cm = validarBloque(COMUN, c.comun, 'Paso 2');
+      if (cm.dt && !/^\d{6,15}$/.test(cm.dt)) throw err('Paso 2: el DT debe tener solo números.', 'VALIDACION');
       var r = s(req.respuesta);
       if (r.length < 5) throw err('Paso 3: escribe la respuesta para el COM.', 'VALIDACION');
       var seg = cm.seg === 'SI', t = iso();
@@ -355,6 +373,7 @@ var NovCore = (function () {
       var patch = { estado: seg ? E.SEG : E.RES, respuesta: r.slice(0, 3000), responsable: u.nombre, fechaRespuesta: t, leidoCom: '',
         cuestionario: JSON.stringify(cuest), causaRaiz: cm.causa, accionTomada: cm.accion, confirmada: cm.conf, fechaCompromiso: seg ? cm.segFecha : '' };
       if (!s(n.fechaToma)) patch.fechaToma = t;
+      if (cm.dt) patch.dt = cm.dt;
       var ev = fotoDe(req.evidencia, n.id + '-evidencia'); if (ev) patch.evidenciaId = ev;
       S.update('Novedades', 'id', n.id, patch);
       log(n.id, nombreActor(u), seg ? 'Respondida · en seguimiento' : 'Respondida', 'Causa: ' + cm.causa + ' · Acción: ' + cm.accion + (seg ? ' · compromiso ' + cm.segFecha : '') + (patch.evidenciaId ? ' · con evidencia' : ''));
@@ -625,6 +644,18 @@ function SheetStore_() {
       for (var i = 0; i < T.rows.length; i++) if (String(T.rows[i][campo]).trim() === String(valor)) return limpio(T.rows[i]);
       return null;
     },
+    // Búsqueda exacta en una columna sin leer toda la hoja (para tablas grandes como DTs)
+    findAll: function (t, campo, valor) {
+      var sh = hoja_(t), last = sh.getLastRow(), nc = sh.getLastColumn();
+      if (last < 2 || !String(valor)) return [];
+      var head = sh.getRange(1, 1, 1, nc).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+      var c = head.indexOf(campo); if (c < 0) return [];
+      return sh.getRange(2, c + 1, last - 1, 1).createTextFinder(String(valor)).matchEntireCell(true).findAll().map(function (cell) {
+        var fila = sh.getRange(cell.getRow(), 1, 1, nc).getDisplayValues()[0], o = {};
+        head.forEach(function (h, j) { if (h) o[h] = fila[j]; });
+        return o;
+      });
+    },
     append: function (t, obj) {
       var T = tabla(t);
       var fila = T.head.map(function (h) { return obj[h] === undefined ? '' : String(obj[h]); });
@@ -748,4 +779,12 @@ function estadoAlmacenamiento() {
   r.celdas = celdas + ' de 10.000.000';
   Logger.log(JSON.stringify(r, null, 1));
   return r;
+}
+
+// Carga la asistencia (DT → RR) en la pestaña DTs. Recibe filas [dt, fecha, placa, rr]; reemplaza lo que haya.
+function cargarDTs_(filas) {
+  var sh = hoja_('DTs');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+  sh.getRange(2, 1, filas.length, 4).setNumberFormat(TEXTO).setValues(filas.map(function (f) { return f.map(String); }));
+  return 'DTs cargados: ' + filas.length;
 }

@@ -988,9 +988,35 @@
       var inp = $('select, input', q); if (inp) inp.oninput = inp.onchange = function () {
         if (/\.rrn$/.test(k)) { var pos = inp.selectionStart; inp.value = inp.value.toUpperCase(); try { inp.setSelectionRange(pos, pos); } catch (e) {} }
         poner(k, inp.value.trim()); q.classList.remove('falta'); condiciones();
+        if (k === 'comun.dt') buscarDT();
       };
     });
     condiciones();
+    // DT → Responsable de Reparto según la asistencia
+    var qdt = $('.q[data-k="comun.dt"]', box), tDT = null, rrDT = '';
+    if (qdt) { qdt.insertAdjacentHTML('beforeend', '<div class="dt-info" id="dtInfo" aria-live="polite"></div>'); var idt = $('input', qdt); if (idt) { idt.setAttribute('inputmode', 'numeric'); idt.setAttribute('maxlength', '15'); } }
+    function prellenarRR() {
+      var q = $('.q[data-k="comun.rrn"]', box), i = q && $('input', q);
+      if (rrDT && i && !i.value.trim() && val('comun.rr') === 'SI') { i.value = rrDT; poner('comun.rrn', rrDT); q.classList.remove('falta'); }
+    }
+    function buscarDT() {
+      var info = $('#dtInfo', box), v = val('comun.dt').replace(/\D/g, ''); clearTimeout(tDT); rrDT = '';
+      if (v.length < 6) { info.innerHTML = ''; return; }
+      info.innerHTML = '<span class="dt-busca">Buscando el DT…</span>';
+      tDT = setTimeout(function () {
+        api('buscarDT', { dt: v }).then(function (r) {
+          if (val('comun.dt').replace(/\D/g, '') !== v) return;
+          if (!r.length) { info.innerHTML = '<span class="dt-no">No encontramos el DT ' + esc(v) + ' en la asistencia cargada.</span>'; return; }
+          rrDT = r[0].rrSugerido;
+          info.innerHTML = r.map(function (x) {
+            return '<div class="dt-ok">🚚 RR: <b>' + esc(x.rr || 'Sin RR registrado') + '</b><small>' + esc(x.placa) + ' · ' + esc(String(x.fecha).slice(0, 10)) + '</small></div>';
+          }).join('') + (r.length > 1 ? '<small class="dt-varios">Este DT aparece ' + r.length + ' veces; se muestra primero el más reciente.</small>' : '');
+          prellenarRR();
+        }).catch(function (e) { info.innerHTML = '<span class="dt-no">' + esc(e.message) + '</span>'; });
+      }, 500);
+    }
+    $$('.q[data-k="comun.rr"] .sn-q button', box).forEach(function (bt) { bt.addEventListener('click', prellenarRR); });
+    if (val('comun.dt')) buscarDT();
     var ta = $('#resp', box);
     ta.oninput = function () { b.resp = ta.value; };
     bindEvidencia(box, 'ev', b.evid, function (d) { b.evid = d; });
