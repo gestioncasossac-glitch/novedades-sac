@@ -95,6 +95,7 @@ function SheetStore_() {
       var blob = Utilities.newBlob(Utilities.base64Decode(limpio), 'image/jpeg', id + '.jpg');
       return carpeta.createFile(blob).getId();
     },
+    borrarFoto: function (fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {} },
     getFoto: function (fileId) {
       var b = DriveApp.getFileById(fileId).getBlob();
       return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
@@ -111,16 +112,23 @@ function SheetStore_() {
     sessPut: function (t, u) { CacheService.getScriptCache().put('s_' + t, JSON.stringify(u), 21600); }, // 6 horas
     withLock: function (fn) {
       var lock = LockService.getScriptLock();
-      lock.waitLock(20000);
+      if (!lock.tryLock(25000)) { var e = new Error('La app está atendiendo muchas solicitudes. Intenta de nuevo en unos segundos.'); e.code = 'OCUPADO'; throw e; }
       try { return fn(); } finally { lock.releaseLock(); }
     }
   };
 }
 
 function doPost(e) {
-  var req = {};
-  try { req = JSON.parse(e.postData.contents); } catch (x) {}
-  var res = NovCore.create(SheetStore_()).handle(req);
+  var res;
+  try {
+    var req = {};
+    try { req = JSON.parse(e.postData.contents); } catch (x) {}
+    res = NovCore.create(SheetStore_()).handle(req);
+  } catch (x) {
+    // Pase lo que pase, la app siempre recibe una respuesta JSON (nunca una página de error)
+    res = { ok: false, error: 'El servidor tuvo un problema temporal. Intenta de nuevo.', code: 'SERVIDOR' };
+    try { console.error(x && x.stack || x); } catch (y) {}
+  }
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -160,4 +168,18 @@ function fijarClaveStaff_(usuario, clave) {
   var S = SheetStore_();
   S.update('Usuarios', 'usuario', usuario, { claveHash: S.hash('staff|' + usuario + '|' + clave), claveNueva: '' });
   return usuario + ': clave actualizada';
+}
+
+// Diagnóstico de almacenamiento: ejecutar a mano desde el editor y ver el registro de ejecución
+function estadoAlmacenamiento() {
+  var mb = function (b) { return Math.round(b / 1048576 * 10) / 10 + ' MB'; };
+  var r = { driveUsado: mb(DriveApp.getStorageUsed()), driveLimite: mb(DriveApp.getStorageLimit()) };
+  var fid = PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS'), n = 0, bytes = 0, mayor = 0;
+  if (fid) { var it = DriveApp.getFolderById(fid).getFiles(); while (it.hasNext()) { var f = it.next(); if (f.isTrashed()) continue; n++; bytes += f.getSize(); mayor = Math.max(mayor, f.getSize()); } }
+  r.fotos = n; r.fotosPeso = mb(bytes); r.fotoPromedio = n ? Math.round(bytes / n / 1024) + ' KB' : '-'; r.fotoMayor = Math.round(mayor / 1024) + ' KB';
+  var ss = SpreadsheetApp.getActive(), celdas = 0;
+  r.hojas = ss.getSheets().map(function (sh) { celdas += sh.getMaxRows() * sh.getMaxColumns(); return sh.getName() + ': ' + Math.max(0, sh.getLastRow() - 1) + ' filas'; }).join(' · ');
+  r.celdas = celdas + ' de 10.000.000';
+  Logger.log(JSON.stringify(r, null, 1));
+  return r;
 }

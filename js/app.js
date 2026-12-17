@@ -285,7 +285,7 @@
     $$('[data-tab]').forEach(function (b) { b.onclick = function () { ST.comTab = b.dataset.tab; pintarCom(); }; });
     pintarCom();
     refrescarCom();
-    clearInterval(ST.timer); ST.timer = setInterval(function () { if (!$modal.innerHTML) refrescarCom(); }, 60000);
+    clearInterval(ST.timer); ST.timer = setInterval(function () { if (!document.hidden && !$modal.innerHTML) refrescarCom(); }, 60000);
   }
   function refrescarCom(conAnillo) {
     var pr = conAnillo ? apiCarga('misNovedades', null, 'Cargando tus novedades…') : api('misNovedades');
@@ -309,7 +309,10 @@
         var k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-        ok(c.toDataURL('image/jpeg', 0.72));
+        var d = c.toDataURL('image/jpeg', 0.72);
+        if (d.length > 1400000) d = c.toDataURL('image/jpeg', 0.55);  // fotos con mucho detalle: se comprimen más
+        if (!/^data:image\/jpeg/.test(d) || d.length > 2700000) return ko(new Error('No pudimos procesar esta imagen. Intenta con otra.'));
+        ok(d);
       };
       img.onerror = function () { ko(new Error('No pudimos leer la imagen.')); };
       img.src = url;
@@ -638,7 +641,7 @@
     refrescarStaff(true);
     clearInterval(ST.timer); ST.timer = setInterval(function () {
       var ae = document.activeElement, escribiendo = ae && ae.closest && ae.closest('#panelDet');
-      if (!$modal.innerHTML && !escribiendo) refrescarStaff();
+      if (!document.hidden && !$modal.innerHTML && !escribiendo) refrescarStaff();
     }, 60000);
   }
   function refrescarStaff(conAnillo) {
@@ -1088,7 +1091,7 @@
       return par(NovCore.preguntasDe(n.tipo, n.motivo), cq.motivo).concat(par(NovCore.COMUN, cq.comun)).join(' | ');
     }
     var lin = [cols.join(';')].concat(ST.novs.map(function (n) {
-      return cols.map(function (k) { var v = k === 'cuestionarioDetalle' ? detalleQ(n) : n[k] == null ? '' : n[k]; if (typeof v === 'number') v = String(Math.round(v * 100) / 100).replace('.', ','); return '"' + String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }).join(';');
+      return cols.map(function (k) { var v = k === 'cuestionarioDetalle' ? detalleQ(n) : n[k] == null ? '' : n[k]; if (typeof v === 'number') v = String(Math.round(v * 100) / 100).replace('.', ','); else if (/^[=+\-@]/.test(String(v))) v = "'" + v; return '"' + String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }).join(';');
     }));
     var blob = new Blob(['﻿' + lin.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'novedades_sac_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();

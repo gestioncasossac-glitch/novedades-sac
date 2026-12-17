@@ -80,6 +80,7 @@ var API = (function () {
       sessGet: function (t) { return D._ses[t] || null; },
       sessPut: function (t, u) { D._ses[t] = u; guardar(D); },
       saveFoto: function (id, b64) { D.Fotos = D.Fotos || {}; D.Fotos['f' + id] = b64; guardar(D); return 'f' + id; },
+      borrarFoto: function (fid) { if (D.Fotos) { delete D.Fotos[fid]; guardar(D); } },
       getFoto: function (fid) { return (D.Fotos || {})[fid] || ''; },
       withLock: function (fn) { return fn(); }
     };
@@ -90,9 +91,26 @@ var API = (function () {
     if (DEMO) {
       return new Promise(function (ok) { setTimeout(function () { ok(NovCore.create(storeDemo()).handle(req)); }, 180); }).then(desempacar);
     }
-    return fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow' })
-      .then(function (r) { return r.json(); }, function () { throw Object.assign(new Error('Sin conexión. Revisa tu internet e intenta de nuevo.'), { code: 'RED' }); })
-      .then(desempacar);
+    return enviar(req, LECTURA[action] ? 2 : 1);
+  }
+  // Las consultas se reintentan solas ante fallas pasajeras; las escrituras no (para no duplicar)
+  var LECTURA = { catalogo: 1, cliente: 1, misNovedades: 1, bandeja: 1, historial: 1, foto: 1, ingresos: 1, yo: 1 };
+  function enviar(req, intentos) {
+    var ctl = window.AbortController ? new AbortController() : null, tmr = ctl ? setTimeout(function () { ctl.abort(); }, 60000) : null;
+    return fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          try { return JSON.parse(t); } catch (e) { return { ok: false, error: 'El servidor no respondió bien. Intenta de nuevo en un momento.', code: 'SERVIDOR' }; }
+        });
+      }, function (e) {
+        return { ok: false, code: 'RED', error: e && e.name === 'AbortError' ? 'La conexión está muy lenta y la solicitud tardó demasiado. Intenta de nuevo.' : 'Sin conexión. Revisa tu internet e intenta de nuevo.' };
+      })
+      .then(function (res) {
+        if (tmr) clearTimeout(tmr);
+        var pasajero = res && !res.ok && (res.code === 'RED' || res.code === 'SERVIDOR' || res.code === 'OCUPADO');
+        if (pasajero && intentos > 1) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return enviar(req, intentos - 1); });
+        return desempacar(res);
+      });
   }
   function desempacar(res) {
     if (res && res.ok) return res.data;

@@ -127,6 +127,19 @@ var NovCore = (function () {
       return u;
     }
     function nombreActor(u) { return u.rol === 'COM' ? (u.codigo + (u.nombre ? ' · ' + u.nombre : '')) : (u.nombre || u.usuario) + ' (' + u.rol + ')'; }
+    // Imágenes: se valida tipo y peso antes de guardar (evita archivos gigantes o que no sean imagen)
+    var FOTO_MAX = 2800000; // ~2 MB de imagen; la app la comprime a ~0,2-0,4 MB
+    function validarFoto(d) {
+      d = String(d || '');
+      if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(d)) throw err('El archivo adjunto no es una imagen válida.', 'VALIDACION');
+      if (d.length > FOTO_MAX) throw err('La imagen es muy pesada. Toma la foto de nuevo o elige otra.', 'VALIDACION');
+      return d;
+    }
+    function fotoDe(f, nombre) {
+      if (!f) return '';
+      if (f.fileId) return s(f.fileId);          // ya guardada antes de entrar al candado
+      return f.datos ? S.saveFoto(nombre, validarFoto(f.datos)) : '';
+    }
     function getNov(id) {
       var n = S.find('Novedades', 'id', s(id));
       if (!n) throw err('No se encontró la novedad ' + id + '.');
@@ -248,7 +261,7 @@ var NovCore = (function () {
         throw err('Este cliente ya tiene una novedad ' + TIPOS[d.tipo] + ' abierta (' + abiertas.map(function (n) { return n.id; }).join(', ') + '). ¿Quieres registrarla de todas formas?', 'DUPLICADO');
       }
       var nuevoId = siguienteId(), fotoId = '';
-      if (req.foto && req.foto.datos) fotoId = S.saveFoto(nuevoId, req.foto.datos);
+      fotoId = fotoDe(req.foto, nuevoId);
       var n = {
         id: nuevoId, fechaRegistro: iso(), unidad: u.unidad, comCodigo: u.codigo, comZona: u.zona, comNombre: u.nombre,
         dt: '', codigoCliente: d.codigoCliente, nombreCliente: d.nombreCliente, tipo: d.tipo, motivo: d.motivo,
@@ -342,7 +355,7 @@ var NovCore = (function () {
       var patch = { estado: seg ? E.SEG : E.RES, respuesta: r.slice(0, 3000), responsable: u.nombre, fechaRespuesta: t, leidoCom: '',
         cuestionario: JSON.stringify(cuest), causaRaiz: cm.causa, accionTomada: cm.accion, confirmada: cm.conf, fechaCompromiso: seg ? cm.segFecha : '' };
       if (!s(n.fechaToma)) patch.fechaToma = t;
-      if (req.evidencia && req.evidencia.datos) patch.evidenciaId = S.saveFoto(n.id + '-evidencia', req.evidencia.datos);
+      var ev = fotoDe(req.evidencia, n.id + '-evidencia'); if (ev) patch.evidenciaId = ev;
       S.update('Novedades', 'id', n.id, patch);
       log(n.id, nombreActor(u), seg ? 'Respondida · en seguimiento' : 'Respondida', 'Causa: ' + cm.causa + ' · Acción: ' + cm.accion + (seg ? ' · compromiso ' + cm.segFecha : '') + (patch.evidenciaId ? ' · con evidencia' : ''));
       for (var k in patch) n[k] = patch[k];
@@ -359,8 +372,10 @@ var NovCore = (function () {
       if (res.length < 5) throw err('Escribe el resultado del seguimiento.', 'VALIDACION');
       if (r.length < 5) throw err('Escribe la respuesta final para el COM.', 'VALIDACION');
       var patch = { estado: E.RES, resultadoSeguimiento: res.slice(0, 1000), respuesta: r.slice(0, 3000), fechaSeguimiento: iso(), leidoCom: '' };
-      if (req.evidencia && req.evidencia.datos) patch.evidenciaId = S.saveFoto(n.id + '-evidencia-seg', req.evidencia.datos);
+      var ev = fotoDe(req.evidencia, n.id + '-evidencia-seg'); if (ev) patch.evidenciaId = ev;
+      var evViejo = ev ? s(n.evidenciaId) : '';
       S.update('Novedades', 'id', n.id, patch);
+      if (evViejo && S.borrarFoto) S.borrarFoto(evViejo); // la evidencia reemplazada no se queda ocupando espacio
       log(n.id, nombreActor(u), 'Seguimiento cerrado', res.slice(0, 120) + (patch.evidenciaId ? ' · con evidencia' : ''));
       for (var k in patch) n[k] = patch[k];
       return decorar(n);
@@ -519,14 +534,26 @@ var NovCore = (function () {
 
     var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1, cerrarSeguimiento: 1, cambiarClave: 1 };
 
+    // Las imágenes se suben a Drive ANTES de tomar el candado de escritura, para no frenar a los demás usuarios
+    var CON_FOTO = { crear: ['foto', ['COM']], responder: ['evidencia', ['SAC', 'CARTERA']], cerrarSeguimiento: ['evidencia', ['SAC', 'CARTERA']] };
+
     return {
       handle: function (req) {
+        var pre = '';
         try {
-          var fn = A[req && req.action];
+          req = req || {};
+          var fn = A[req.action];
           if (!fn) throw err('Acción no válida.');
+          var cf = CON_FOTO[req.action], adj = cf && req[cf[0]];
+          if (adj && adj.datos) {
+            sesion(req, cf[1]);
+            pre = S.saveFoto(req.action + '-' + iso().replace(/[:.]/g, ''), validarFoto(adj.datos));
+            req[cf[0]] = { fileId: pre };
+          }
           var data = ESCRITURA[req.action] ? S.withLock(function () { return fn(req); }) : fn(req);
           return { ok: true, data: data };
         } catch (e) {
+          if (pre && S.borrarFoto) { try { S.borrarFoto(pre); } catch (x) {} } // si la operación falla, no deja la imagen huérfana
           return { ok: false, error: e.message || String(e), code: e.code || 'ERROR' };
         }
       }
@@ -634,6 +661,7 @@ function SheetStore_() {
       var blob = Utilities.newBlob(Utilities.base64Decode(limpio), 'image/jpeg', id + '.jpg');
       return carpeta.createFile(blob).getId();
     },
+    borrarFoto: function (fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {} },
     getFoto: function (fileId) {
       var b = DriveApp.getFileById(fileId).getBlob();
       return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
@@ -650,16 +678,23 @@ function SheetStore_() {
     sessPut: function (t, u) { CacheService.getScriptCache().put('s_' + t, JSON.stringify(u), 21600); }, // 6 horas
     withLock: function (fn) {
       var lock = LockService.getScriptLock();
-      lock.waitLock(20000);
+      if (!lock.tryLock(25000)) { var e = new Error('La app está atendiendo muchas solicitudes. Intenta de nuevo en unos segundos.'); e.code = 'OCUPADO'; throw e; }
       try { return fn(); } finally { lock.releaseLock(); }
     }
   };
 }
 
 function doPost(e) {
-  var req = {};
-  try { req = JSON.parse(e.postData.contents); } catch (x) {}
-  var res = NovCore.create(SheetStore_()).handle(req);
+  var res;
+  try {
+    var req = {};
+    try { req = JSON.parse(e.postData.contents); } catch (x) {}
+    res = NovCore.create(SheetStore_()).handle(req);
+  } catch (x) {
+    // Pase lo que pase, la app siempre recibe una respuesta JSON (nunca una página de error)
+    res = { ok: false, error: 'El servidor tuvo un problema temporal. Intenta de nuevo.', code: 'SERVIDOR' };
+    try { console.error(x && x.stack || x); } catch (y) {}
+  }
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -699,4 +734,18 @@ function fijarClaveStaff_(usuario, clave) {
   var S = SheetStore_();
   S.update('Usuarios', 'usuario', usuario, { claveHash: S.hash('staff|' + usuario + '|' + clave), claveNueva: '' });
   return usuario + ': clave actualizada';
+}
+
+// Diagnóstico de almacenamiento: ejecutar a mano desde el editor y ver el registro de ejecución
+function estadoAlmacenamiento() {
+  var mb = function (b) { return Math.round(b / 1048576 * 10) / 10 + ' MB'; };
+  var r = { driveUsado: mb(DriveApp.getStorageUsed()), driveLimite: mb(DriveApp.getStorageLimit()) };
+  var fid = PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS'), n = 0, bytes = 0, mayor = 0;
+  if (fid) { var it = DriveApp.getFolderById(fid).getFiles(); while (it.hasNext()) { var f = it.next(); if (f.isTrashed()) continue; n++; bytes += f.getSize(); mayor = Math.max(mayor, f.getSize()); } }
+  r.fotos = n; r.fotosPeso = mb(bytes); r.fotoPromedio = n ? Math.round(bytes / n / 1024) + ' KB' : '-'; r.fotoMayor = Math.round(mayor / 1024) + ' KB';
+  var ss = SpreadsheetApp.getActive(), celdas = 0;
+  r.hojas = ss.getSheets().map(function (sh) { celdas += sh.getMaxRows() * sh.getMaxColumns(); return sh.getName() + ': ' + Math.max(0, sh.getLastRow() - 1) + ' filas'; }).join(' · ');
+  r.celdas = celdas + ' de 10.000.000';
+  Logger.log(JSON.stringify(r, null, 1));
+  return r;
 }
