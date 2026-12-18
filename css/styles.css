@@ -651,3 +651,25 @@ body.modo-staff .cabecera .fila { max-width: none; padding-left: clamp(16px, 2vw
 .dt-ok small { color: #3E6F5B; font-size: 11.5px; }
 .dt-no, .dt-busca, .dt-varios { font-size: 12px; color: var(--gris); }
 .dt-no { color: #A4471F; }
+
+/* Reaperturas y trazabilidad */
+.marca-reab { display: inline-block; font-size: 11px; font-weight: 800; color: #8A2E0B; background: #FFE4D6; border: 1px solid #F5B796; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.reab-aviso { background: #FFF3EC; border: 1px solid #F5B796; border-left: 5px solid #E0612B; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; color: #5A2A12; font-size: 14px; }
+.reab-aviso.com { border-left-color: #E0612B; }
+.reab-tit { font-weight: 900; color: #B23F0F; margin-bottom: 4px; }
+.reab-com { margin: 6px 0 8px; font-weight: 600; }
+.reab-op { text-align: left; margin-top: 12px; background: #F6F8FC; border: 1px dashed #9AA9C7; border-radius: 12px; padding: 10px 12px; }
+.reab-op-tit { font-weight: 800; color: var(--azul-noche); margin-bottom: 4px; }
+.reab-op .ayuda { font-size: 12.5px; color: var(--gris); }
+.tz-paso { display: grid; grid-template-columns: 30px 1fr; gap: 10px; position: relative; padding-bottom: 14px; }
+.tz-paso:not(:last-child)::before { content: ''; position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: #D9DFEA; }
+.tz-bola { width: 30px; height: 30px; border-radius: 50%; background: #1747C9; color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 13px; }
+.tz-paso.actual .tz-bola { background: #D99A00; }
+.tz-tit { font-weight: 800; color: var(--azul-noche); margin: 4px 0 6px; }
+.tz-tit small, .tz-resp small, .tz-reab small { color: var(--gris); font-weight: 600; font-size: 11.5px; margin-left: 4px; }
+.tz-resp, .tz-reab { border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: 13.5px; }
+.tz-resp { background: #EEF3FF; }
+.tz-reab { background: #FFF3EC; }
+.tz-resp .btn, .tz-reab .btn { margin-top: 6px; }
+.tz-cq summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: #1747C9; margin: 2px 0 6px; }
+.rf-box img { margin-top: 6px; max-height: 260px; }

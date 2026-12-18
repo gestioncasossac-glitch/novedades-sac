@@ -38,6 +38,7 @@
   }
   function clienteTxt(n) { return esc(n.nombreCliente || 'Sin nombre') + (n.codigoCliente ? ' <span class="sub-cod">' + esc(n.codigoCliente) + '</span>' : ''); }
   function tagPrueba(n) { return n.prueba ? ' <span class="tag-prueba">PRUEBA</span>' : ''; }
+  function marcaReab(n) { return n.reabierta ? '<span class="marca-reab" title="El COM reabrió el caso">↩ Reabierta' + (n.reaperturas > 1 ? ' ×' + n.reaperturas : '') + '</span>' : ''; }
   function marcaResuelta(n) { return n.resuelta === true ? '<span class="res si">✅ Resuelta</span>' : n.resuelta === false ? '<span class="res no">❌ No resuelta</span>' : ''; }
   function toast(msg, error) {
     var t = document.createElement('div'); t.className = 'toast' + (error ? ' error' : ''); t.textContent = msg;
@@ -485,11 +486,11 @@
       '<div class="cli">' + clienteTxt(n) + (n.tieneFoto ? ' <span title="Tiene foto">📷</span>' : '') + '</div>' +
       '<div class="desc">' + esc(n.descripcion) + '</div>' +
       '<div class="meta"><span>' + (ICONO[n.tipo] || '') + ' ' + esc(n.motivo) + '</span><span>🕒 ' + fecha(n.fechaRegistro) + '</span>' +
-      (n.editada ? '<span class="marca-editada">Editada</span>' : '') + marcaResuelta(n) + '</div></button>';
+      (n.editada ? '<span class="marca-editada">Editada</span>' : '') + marcaReab(n) + marcaResuelta(n) + '</div></button>';
   }
 
   function lineaTiempo(n) {
-    var pasos = [['📝', 'Registrada', n.fechaRegistro], ['🔍', 'En revisión', n.fechaToma], ['💬', 'Respondida', n.fechaRespuesta], ['✅', 'Cerrada', n.fechaCalif]];
+    var pasos = [n.reabierta ? ['↩', 'Reabierta (rev. ' + n.revision + ')', n.fechaReapertura] : ['📝', 'Registrada', n.fechaRegistro], ['🔍', 'En revisión', n.fechaToma], ['💬', 'Respondida', n.fechaRespuesta], ['✅', 'Cerrada', n.fechaCalif]];
     return '<div class="linea-tiempo">' + pasos.map(function (p) {
       return '<div class="paso' + (p[2] ? ' hecho' : '') + '"><div class="bola">' + p[0] + '</div>' + p[1] + '<small>' + (p[2] ? fecha(p[2]) : '') + '</small></div>';
     }).join('') + '</div>';
@@ -549,7 +550,7 @@
   }
   function bloqueRespuesta(n) {
     if (!n.respuesta) return '';
-    return '<div class="respuesta"><h4>💬 Respuesta de ' + esc(n.responsable) + '</h4><div class="texto-largo">' + esc(n.respuesta) + '</div>' +
+    return '<div class="respuesta"><h4>💬 Respuesta de ' + esc(n.responsable) + (n.reabierta ? ' · revisión ' + n.revision : '') + '</h4><div class="texto-largo">' + esc(n.respuesta) + '</div>' +
       (n.tieneEvidencia ? '<div id="evidBox" style="margin-top:10px"><button class="btn btn-linea btn-chico" id="verEvid">📎 Ver evidencia</button></div>' : '') +
       '<div class="ayuda" style="margin-top:8px;font-size:12.5px;color:var(--gris)">' + fecha(n.fechaRespuesta) + ' · tiempo de respuesta: <b>' + horas(n.hRespuesta) + '</b></div></div>';
   }
@@ -559,6 +560,45 @@
       '<div class="cierre-res">' + (n.resuelta ? '✅ Sí, quedó resuelta' : '❌ No quedó resuelta') + '</div>' +
       (n.comentarioCalif ? '<div class="texto-largo" style="margin-top:6px">“' + esc(n.comentarioCalif) + '”</div>' : '') +
       '<div class="ayuda" style="margin-top:6px;font-size:12px;color:var(--gris)">' + fecha(n.fechaCalif) + '</div></div>';
+  }
+  // Aviso de caso reabierto: qué dijo el COM y su nueva evidencia
+  function avisoReabierta(n) {
+    if (!n.reabierta || !n.rondas.length) return '';
+    var u = n.rondas[n.rondas.length - 1], i = n.rondas.length - 1;
+    return '<div class="reab-aviso"><div class="reab-tit">↩ Caso reabierto · revisión ' + n.revision + '</div>' +
+      '<div>El COM indicó que <b>no quedó resuelta</b> la respuesta anterior (' + fecha(u.fechaReapertura) + '):</div>' +
+      '<div class="texto-largo reab-com">“' + esc(u.comentarioCom) + '”</div>' +
+      '<button class="btn btn-linea btn-chico" data-rf="' + i + '|reapertura">📎 Ver nueva evidencia del COM</button><div class="rf-box"></div>' +
+      '<div class="ayuda" style="font-size:12px;margin-top:6px">Revisa abajo la trazabilidad completa de las revisiones anteriores.</div></div>';
+  }
+  // Trazabilidad: cada revisión anterior (respuesta, evidencia, cuestionario) y cada reapertura del COM
+  function bloqueTrazabilidad(n, staff) {
+    if (!n.rondas || !n.rondas.length) return '';
+    var html = n.rondas.map(function (r, i) {
+      var cq = staff && r.cuestionario ? bloqueCuestionario({ cuestionario: r.cuestionario, tipo: n.tipo, motivo: n.motivo, resultadoSeguimiento: r.resultadoSeguimiento, fechaSeguimiento: r.fechaSeguimiento }) : '';
+      return '<div class="tz-paso"><div class="tz-bola">' + (i + 1) + '</div><div class="tz-cuerpo">' +
+        '<div class="tz-tit">Revisión ' + (i + 1) + ' <small>' + (i === 0 ? 'registrada' : 'reabierta') + ' ' + fecha(r.inicio) + '</small></div>' +
+        (r.respuesta ? '<div class="tz-resp"><b>💬 ' + esc(r.responsable || 'Respuesta') + '</b> <small>' + fecha(r.fechaRespuesta) + '</small><div class="texto-largo">' + esc(r.respuesta) + '</div>' +
+          (r.evidenciaId ? '<button class="btn btn-linea btn-chico" data-rf="' + i + '|evidencia">📎 Ver evidencia de la respuesta</button><div class="rf-box"></div>' : '') + '</div>' : '') +
+        (cq ? '<details class="tz-cq"><summary>📋 Ver cuestionario de esta revisión</summary>' + cq + '</details>' : '') +
+        '<div class="tz-reab"><b>↩ El COM reabrió el caso</b> <small>' + fecha(r.fechaReapertura) + '</small><div class="texto-largo">“' + esc(r.comentarioCom) + '”</div>' +
+          (r.fotoReaperturaId ? '<button class="btn btn-linea btn-chico" data-rf="' + i + '|reapertura">📎 Ver evidencia enviada por el COM</button><div class="rf-box"></div>' : '') + '</div>' +
+        '</div></div>';
+    }).join('');
+    return '<div class="tarjeta tz"><div class="etq" style="margin-bottom:10px">🧭 Trazabilidad del caso <span class="sub-cod">· ' + n.rondas.length + (n.rondas.length === 1 ? ' reapertura' : ' reaperturas') + '</span></div>' + html +
+      '<div class="tz-paso actual"><div class="tz-bola">' + n.revision + '</div><div class="tz-cuerpo"><div class="tz-tit">Revisión ' + n.revision + ' (actual) <small>' + esc(n.estado) + '</small></div></div></div></div>';
+  }
+  function bindRondas(c, n) {
+    $$('[data-rf]', c).forEach(function (b) {
+      b.onclick = function () {
+        var x = b.dataset.rf.split('|'), box = b.nextElementSibling; b.disabled = true;
+        apiCarga('foto', { id: n.id, cual: 'ronda', i: Number(x[0]), k: x[1] }, 'Cargando imagen…').then(function (src) {
+          var tit = (x[1] === 'reapertura' ? 'Evidencia del COM' : 'Evidencia de la respuesta') + ' · revisión ' + (Number(x[0]) + 1);
+          box.innerHTML = '<img class="foto-nov" src="' + src + '" alt="' + esc(tit) + '">'; b.remove();
+          $('img', box).onclick = function () { verFotoGrande(src, tit + ' · ' + n.id); };
+        }).catch(function (e) { toast(e.message, true); b.disabled = false; });
+      };
+    });
   }
   function bloqueHistorial() { return '<details class="tarjeta" id="hist"><summary class="etq" style="cursor:pointer">🕓 Historial de cambios</summary><div class="historial" style="margin-top:12px">' + cargando() + '</div></details>'; }
   function cargarHistorial(c, id) {
@@ -580,31 +620,47 @@
     abrirModal('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
       '<div class="tarjeta">' + lineaTiempo(n) + '</div>' +
       (n.enSeguimiento ? '<div class="seg-aviso com">🔁 <b>Se le hará seguimiento a tu novedad</b><br>Fecha de compromiso: <b>' + fmtDiaTxt(n.fechaCompromiso) + '</b>. Cuando se complete te avisaremos aquí para que confirmes si se resolvió.</div>' : '') +
+      (n.reabierta && n.estado !== E.CER ? '<div class="reab-aviso com">↩ <b>Reabriste este caso</b> · revisión ' + n.revision + '. SAC o Cartera lo revisarán de nuevo con tu nueva evidencia.</div>' : '') +
       bloqueRespuesta(n) +
       (califica ? '<div class="tarjeta" style="text-align:center"><div class="etq" style="margin-bottom:10px;font-size:16px">¿Resolvimos tu novedad?</div>' +
         '<div class="sino"><button data-r="si" class="si">✅ Sí</button><button data-r="no" class="no">❌ No</button></div>' +
         '<textarea class="input oculto" id="ccal" placeholder="Comentario (opcional)" style="min-height:80px;margin:12px 0 0"></textarea>' +
+        (n.puedeReabrir ? '<div class="reab-op oculto" id="reabOp"><div class="reab-op-tit">¿Quieres que revisemos tu caso de nuevo?</div>' +
+          '<div class="ayuda">Adjunta una <b>nueva evidencia</b> y cuéntanos qué faltó: el caso se <b>reabre</b> y vuelve a SAC o Cartera. Si no adjuntas nada, la novedad se cierra como no resuelta.</div>' +
+          htmlEvidencia('rp', '📎 Nueva evidencia <span class="sub-cod">· la verán SAC o Cartera</span>') + '</div>' : '') +
         '<button class="btn btn-oro btn-bloque oculto" id="bcal" style="margin-top:12px">Enviar y cerrar novedad</button></div>' : '') +
-      bloqueCalif(n) + bloqueDatos(n, false) +
+      bloqueCalif(n) + bloqueTrazabilidad(n, false) + bloqueDatos(n, false) +
       (n.puedeEditar ? '<button class="btn btn-linea btn-bloque" id="bedit">✏️ Editar (disponible hasta ' + fecha(n.editableHasta) + ')</button>' : '') +
       bloqueHistorial(),
       function (c) {
-        cargarHistorial(c, n.id); bindFoto(c, n);
+        cargarHistorial(c, n.id); bindFoto(c, n); bindRondas(c, n);
         if (califica) {
-          var val = null, ta = $('#ccal', c), bt = $('#bcal', c);
+          var val = null, ta = $('#ccal', c), bt = $('#bcal', c), op = $('#reabOp', c), evRp = null;
+          function textoBoton() {
+            var reab = val === false && !!evRp;
+            bt.textContent = reab ? '↩ Reabrir caso para nueva revisión' : val === false ? 'Cerrar como no resuelta' : 'Enviar y cerrar novedad';
+            ta.placeholder = val ? 'Comentario (opcional)' : reab ? 'Cuéntanos qué faltó (obligatorio para reabrir)' : 'Comentario (opcional): ¿qué faltó?';
+          }
+          if (op) bindEvidencia(c, 'rp', null, function (d) { evRp = d; textoBoton(); });
           $$('[data-r]', c).forEach(function (b) {
             b.onclick = function () {
               val = b.dataset.r === 'si';
               $$('[data-r]', c).forEach(function (x) { x.classList.toggle('activo', x === b); });
               ta.classList.remove('oculto'); bt.classList.remove('oculto');
-              ta.placeholder = val ? 'Comentario (opcional)' : 'Comentario (opcional): ¿qué faltó?';
+              if (op) op.classList.toggle('oculto', val);
+              textoBoton();
             };
           });
           bt.onclick = function () {
             if (val === null) { toast('Responde si se resolvió: Sí o No.', true); return; }
+            var reab = val === false && !!evRp;
+            if (reab && ta.value.trim().length < 10) { ta.focus(); toast('Para reabrir, cuéntanos qué faltó (mínimo 10 caracteres).', true); return; }
             bt.disabled = true;
-            apiCarga('calificar', { id: n.id, resuelta: val, comentario: ta.value }, 'Cerrando novedad…').then(function (r) {
-              reemplazar(r); pintarBadge(); toast(val ? '¡Qué bien! La novedad quedó cerrada como resuelta.' : 'Gracias. Quedó registrado que no se resolvió.'); detalleCom(r.id); pintarListaNovs();
+            apiCarga('calificar', { id: n.id, resuelta: val, comentario: ta.value, reabrir: reab, evidencia: reab ? { datos: evRp } : null },
+              reab ? 'Subiendo evidencia y reabriendo el caso…' : 'Cerrando novedad…').then(function (r) {
+              reemplazar(r); pintarBadge();
+              toast(reab ? 'Caso reabierto. SAC o Cartera lo revisarán de nuevo.' : val ? '¡Qué bien! La novedad quedó cerrada como resuelta.' : 'Gracias. Quedó registrado que no se resolvió.');
+              detalleCom(r.id); pintarListaNovs();
             }).catch(function (e) { toast(e.message, true); bt.disabled = false; });
           };
         }
@@ -820,6 +876,8 @@
           '<div class="area-fila"><span><i style="background:#C98A00"></i>Cartera</span><b>' + cta('CARTERA') + '</b></div>' +
           '<div class="area-fila"><span><i style="background:#7C3AED"></i>Documentos</span><b>' + cta('DOCUMENTOS') + '</b></div></div>' +
         '<div class="kpi' + (segV ? ' alerta' : '') + '"><small>Seguimientos</small><b>' + segAll + '</b><span>' + (segV ? segV + ' vencidos' : 'ninguno vencido ✓') + '</span></div>' +
+        (function () { var ra = all.filter(function (n) { return n.reabierta; }), abiertasR = ra.filter(function (n) { return n.estado !== E.CER; }).length;
+          return '<div class="kpi' + (abiertasR ? ' alerta' : '') + '"><small>Reabiertas</small><b>' + ra.length + '</b><span>' + (ra.length ? abiertasR + ' en curso · ' + ra.reduce(function (a, n) { return a + n.reaperturas; }, 0) + ' reaperturas' : 'ningún caso reabierto ✓') + '</span></div>'; })() +
         '<div class="kpi"><small>Última semana</small><b>' + carg7 + ' <em>vs</em> ' + res7 + '</b><span>cargadas vs resueltas (7 días)</span></div></div>' +
         '<div class="graficos">' + graficoAreas(all) + graficoMotivos(all) + graficoTendencia(all) + graficoEstados(all) + graficoCalidad(all) + '</div>' +
         '<button class="btn btn-linea btn-bloque ver-tabla" id="bverTabla">' + (ST.tablaAbierta ? '▲ Ocultar tabla detalle' : '▼ Ver tabla detalle') + ' <span class="n">' + all.length + ' casos</span></button>';
@@ -921,7 +979,7 @@
   function filaStaff(n) {
     var abierta = n.estado === E.REG || n.estado === E.REV;
     var t = abierta ? (Date.now() - new Date(n.fechaRegistro)) / 36e5 : n.hRespuesta;
-    return '<tr class="fila' + (ST.selId === n.id ? ' sel' : '') + '" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
+    return '<tr class="fila' + (ST.selId === n.id ? ' sel' : '') + '" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + (n.reabierta ? ' ' + marcaReab(n) : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
       '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub desc-1">' + esc(n.codigoCliente ? n.codigoCliente + ' · ' : '') + esc(n.descripcion) + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
@@ -941,8 +999,8 @@
     return '<div class="q" data-k="' + k + '"' + (p.si ? ' data-si="' + bloque + '.' + p.si.id + '=' + p.si.v + '"' : '') + '><label>' + esc(p.txt) + req + '</label>' + ctl + (p.ayuda ? '<small>' + esc(p.ayuda) + '</small>' : '') + '</div>';
   }
   // Evidencia opcional (cámara o galería) para las respuestas de SAC y Cartera
-  function htmlEvidencia(pre) {
-    return '<div class="campo evid"><span class="etq">📎 Evidencia (opcional) <span class="sub-cod">· la verá el COM</span></span><div class="foto-btns" id="' + pre + 'Btn">' +
+  function htmlEvidencia(pre, etiqueta) {
+    return '<div class="campo evid"><span class="etq">' + (etiqueta || '📎 Evidencia (opcional) <span class="sub-cod">· la verá el COM</span>') + '</span><div class="foto-btns" id="' + pre + 'Btn">' +
       '<label class="foto-btn"><input type="file" id="' + pre + 'Cam" accept="image/*" capture="environment" hidden>📷 Tomar foto</label>' +
       '<label class="foto-btn"><input type="file" id="' + pre + 'Gal" accept="image/*" hidden>🖼️ Subir de galería</label></div><div id="' + pre + 'Prev"></div></div>';
   }
@@ -1066,7 +1124,7 @@
     var pos = (ST.listaIds || []).indexOf(id), tot = (ST.listaIds || []).length;
     mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado) + tagPrueba(n) + (pos >= 0 && enPC() ? '<span class="det-nav"><button data-nav="-1" title="Anterior (↑)">‹</button>' + (pos + 1) + ' de ' + tot + '<button data-nav="1" title="Siguiente (↓)">›</button></span>' : ''),
       '<div class="det-grid"><div class="det-col">' +
-      '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) + bloqueCuestionario(n) +
+      avisoReabierta(n) + '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) + bloqueCuestionario(n) + bloqueTrazabilidad(n, true) +
       '</div><div class="det-col">' +
       (soloVer ? '<div class="tarjeta ayuda" style="color:var(--gris)">👁️ Vista de consulta: Administración ve el caso, pero solo SAC o Cartera pueden tomarlo y responderlo.</div>' : '') +
       (!soloVer && n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
@@ -1075,7 +1133,7 @@
       bloqueHistorial() +
       '</div></div>',
       function (c) {
-        cargarHistorial(c, n.id); bindFoto(c, n);
+        cargarHistorial(c, n.id); bindFoto(c, n); bindRondas(c, n);
         if (enPC()) {
           var h = $('#hist', c); if (h) h.open = true;
           var vf = $('#verFoto', c); if (vf) vf.click();
@@ -1110,14 +1168,17 @@
       });
   }
   function exportarCSV() {
-    var cols = NovCore.COLS.Novedades.filter(function (k) { return k !== 'cuestionario'; }).concat(['hToma', 'hRespuesta', 'cuestionarioDetalle']);
+    var cols = NovCore.COLS.Novedades.filter(function (k) { return k !== 'cuestionario' && k !== 'rondas'; }).concat(['hToma', 'hRespuesta', 'cuestionarioDetalle', 'trazabilidad']);
+    function trazaTxt(n) {
+      return (n.rondas || []).map(function (r, i) { return 'Revisión ' + (i + 1) + ': ' + (r.responsable || '') + ' respondió ' + fecha(r.fechaRespuesta) + ' «' + (r.respuesta || '') + '» → COM reabrió ' + fecha(r.fechaReapertura) + ' «' + (r.comentarioCom || '') + '»'; }).join(' || ');
+    }
     function detalleQ(n) {
       var cq = n.cuestionario; if (!cq) return '';
       var par = function (preg, r) { return preg.filter(function (p) { return r && r[p.id]; }).map(function (p) { return p.txt + ': ' + respTxt(p, r[p.id]); }); };
       return par(NovCore.preguntasDe(n.tipo, n.motivo), cq.motivo).concat(par(NovCore.COMUN, cq.comun)).join(' | ');
     }
     var lin = [cols.join(';')].concat(ST.novs.map(function (n) {
-      return cols.map(function (k) { var v = k === 'cuestionarioDetalle' ? detalleQ(n) : n[k] == null ? '' : n[k]; if (typeof v === 'number') v = String(Math.round(v * 100) / 100).replace('.', ','); else if (/^[=+\-@]/.test(String(v))) v = "'" + v; return '"' + String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }).join(';');
+      return cols.map(function (k) { var v = k === 'cuestionarioDetalle' ? detalleQ(n) : k === 'trazabilidad' ? trazaTxt(n) : n[k] == null ? '' : n[k]; if (typeof v === 'number') v = String(Math.round(v * 100) / 100).replace('.', ','); else if (/^[=+\-@]/.test(String(v))) v = "'" + v; return '"' + String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"'; }).join(';');
     }));
     var blob = new Blob(['﻿' + lin.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'novedades_sac_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();

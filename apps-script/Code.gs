@@ -102,7 +102,7 @@ var NovCore = (function () {
     Novedades: ['id', 'fechaRegistro', 'unidad', 'comCodigo', 'comZona', 'comNombre', 'dt', 'codigoCliente', 'nombreCliente',
       'tipo', 'motivo', 'descripcion', 'estado', 'responsable', 'fechaToma', 'respuesta', 'fechaRespuesta',
       'resuelta', 'comentarioCalif', 'fechaCalif', 'editada', 'ediciones', 'fechaUltEdicion', 'leidoCom', 'prueba', 'fotoId',
-      'cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'fechaCompromiso', 'resultadoSeguimiento', 'fechaSeguimiento', 'evidenciaId'],
+      'cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'fechaCompromiso', 'resultadoSeguimiento', 'fechaSeguimiento', 'evidenciaId', 'reaperturas', 'fechaReapertura', 'rondas'],
     Historial: ['fecha', 'id', 'actor', 'accion', 'detalle'],
     COMs: ['unidad', 'codigo', 'zona', 'nombre', 'activo'],
     Usuarios: ['usuario', 'nombre', 'rol', 'claveHash', 'claveNueva', 'activo'],
@@ -158,7 +158,7 @@ var NovCore = (function () {
     }
     function editableHasta(n) { return new Date(new Date(n.fechaRegistro).getTime() + EDIT_HORAS * 36e5).toISOString(); }
     function puedeEditar(n) {
-      return n.estado === E.REG && S.now() < new Date(editableHasta(n));
+      return n.estado === E.REG && !Number(n.reaperturas || 0) && S.now() < new Date(editableHasta(n));
     }
     function decorar(n) {
       var o = {}; for (var k in n) o[k] = n[k];
@@ -172,8 +172,15 @@ var NovCore = (function () {
       o.prueba = s(n.prueba) === 'SI';
       o.tieneFoto = !!s(n.fotoId);
       o.tieneEvidencia = !!s(n.evidenciaId);
-      o.hToma = n.fechaToma ? horasEntre(n.fechaRegistro, n.fechaToma) : null;
-      o.hRespuesta = n.fechaRespuesta ? horasEntre(n.fechaRegistro, n.fechaRespuesta) : null;
+      // En un caso reabierto, los tiempos de la revisión actual cuentan desde la reapertura
+      var ini = s(n.fechaReapertura) || n.fechaRegistro;
+      o.hToma = n.fechaToma ? horasEntre(ini, n.fechaToma) : null;
+      o.hRespuesta = n.fechaRespuesta ? horasEntre(ini, n.fechaRespuesta) : null;
+      o.reaperturas = Number(n.reaperturas || 0);
+      o.reabierta = o.reaperturas > 0;
+      o.revision = o.reaperturas + 1;
+      try { o.rondas = s(n.rondas) ? JSON.parse(n.rondas) : []; } catch (e) { o.rondas = []; }
+      o.puedeReabrir = n.estado === E.RES && o.reaperturas < MAX_REAP;
       try { o.cuestionario = s(n.cuestionario) ? JSON.parse(n.cuestionario) : null; } catch (e) { o.cuestionario = null; }
       o.enSeguimiento = n.estado === E.SEG;
       o.segVencido = o.enSeguimiento && !!s(n.fechaCompromiso) && hoyBogota() >= s(n.fechaCompromiso);
@@ -183,6 +190,7 @@ var NovCore = (function () {
     // Lo que ve el COM: sin el cuestionario interno ni los datos de calidad
     function paraCom(o) {
       ['cuestionario', 'causaRaiz', 'accionTomada', 'confirmada', 'resultadoSeguimiento'].forEach(function (k) { delete o[k]; });
+      o.rondas = (o.rondas || []).map(function (r) { var c = {}; for (var k in r) if (k !== 'cuestionario' && k !== 'resultadoSeguimiento') c[k] = r[k]; return c; });
       return o;
     }
     function validarNovedad(d) {
@@ -312,7 +320,8 @@ var NovCore = (function () {
       return true;
     };
 
-    // El COM confirma si su novedad quedó resuelta (Sí / No). Con cualquiera de las dos se cierra.
+    // El COM confirma si su novedad quedó resuelta (Sí / No).
+    // Sí → se cierra. No → se cierra, o si el COM adjunta nueva evidencia + comentario, se REABRE y vuelve a la cola.
     A.calificar = function (req) {
       var u = sesion(req, ['COM']);
       var n = getNov(req.id);
@@ -320,12 +329,36 @@ var NovCore = (function () {
       if (n.estado !== E.RES) throw err('Solo se pueden cerrar novedades respondidas.');
       if (req.resuelta !== true && req.resuelta !== false) throw err('Indica si tu novedad quedó resuelta.', 'VALIDACION');
       var com = s(req.comentario).slice(0, 500);
+      if (req.resuelta === false && req.reabrir) return reabrir(u, n, com, req.evidencia);
       var patch = { resuelta: req.resuelta ? 'SI' : 'NO', comentarioCalif: com, fechaCalif: iso(), estado: E.CER, leidoCom: 'SI' };
       S.update('Novedades', 'id', n.id, patch);
       log(n.id, nombreActor(u), req.resuelta ? 'Cerrada · Resuelta' : 'Cerrada · No resuelta', com);
       for (var k in patch) n[k] = patch[k];
       return paraCom(decorar(n));
     };
+
+    var MAX_REAP = 5; // tope de reaperturas por novedad
+    function reabrir(u, n, com, evid) {
+      var reap = Number(n.reaperturas || 0);
+      if (reap >= MAX_REAP) throw err('Esta novedad ya se reabrió ' + MAX_REAP + ' veces. Ciérrala y registra una nueva si hace falta.', 'VALIDACION');
+      if (com.length < 10) throw err('Cuéntanos qué faltó (mínimo 10 caracteres) para revisar de nuevo tu novedad.', 'VALIDACION');
+      var fid = fotoDe(evid, n.id + '-reapertura-' + (reap + 1));
+      if (!fid) throw err('Adjunta la nueva evidencia (foto) para reabrir el caso.', 'VALIDACION');
+      var rondas = []; try { rondas = s(n.rondas) ? JSON.parse(n.rondas) : []; } catch (e) { rondas = []; }
+      var t = iso(), cq = null; try { cq = s(n.cuestionario) ? JSON.parse(n.cuestionario) : null; } catch (e) {}
+      // Se guarda la revisión que termina, tal como quedó, para la trazabilidad
+      rondas.push({ revision: reap + 1, inicio: s(n.fechaReapertura) || s(n.fechaRegistro), responsable: s(n.responsable), fechaToma: s(n.fechaToma),
+        respuesta: s(n.respuesta), fechaRespuesta: s(n.fechaRespuesta), evidenciaId: s(n.evidenciaId), cuestionario: cq,
+        resultadoSeguimiento: s(n.resultadoSeguimiento), fechaSeguimiento: s(n.fechaSeguimiento),
+        comentarioCom: com, fechaReapertura: t, fotoReaperturaId: fid });
+      var patch = { estado: E.REG, reaperturas: String(reap + 1), fechaReapertura: t, rondas: JSON.stringify(rondas), leidoCom: 'SI',
+        responsable: '', fechaToma: '', respuesta: '', fechaRespuesta: '', evidenciaId: '', cuestionario: '', causaRaiz: '', accionTomada: '',
+        confirmada: '', fechaCompromiso: '', resultadoSeguimiento: '', fechaSeguimiento: '', resuelta: '', comentarioCalif: '', fechaCalif: '' };
+      S.update('Novedades', 'id', n.id, patch);
+      log(n.id, nombreActor(u), 'Reabierta · revisión ' + (reap + 2), com + ' · con nueva evidencia');
+      for (var k in patch) n[k] = patch[k];
+      return paraCom(decorar(n));
+    }
 
     A.bandeja = function (req) {
       var u = sesion(req, ['SAC', 'CARTERA', 'ADMIN']);
@@ -413,6 +446,12 @@ var NovCore = (function () {
       var u = sesion(req);
       var n = getNov(req.id);
       if (u.rol === 'COM' ? s(n.comCodigo) !== u.codigo : !puedeVerStaff(u, n)) throw err('No permitido.', 'PERMISO');
+      if (req.cual === 'ronda') {
+        var rs = []; try { rs = JSON.parse(s(n.rondas) || '[]'); } catch (e) {}
+        var r = rs[Number(req.i)], fid = r && (req.k === 'reapertura' ? r.fotoReaperturaId : r.evidenciaId);
+        if (!fid) throw err('No hay imagen para mostrar.');
+        return S.getFoto(fid);
+      }
       if (req.cual === 'evidencia') {
         if (!s(n.evidenciaId)) throw err('Esta respuesta no tiene evidencia.');
         return S.getFoto(s(n.evidenciaId));
@@ -554,7 +593,7 @@ var NovCore = (function () {
     var ESCRITURA = { loginCom: 1, loginStaff: 1, crear: 1, editar: 1, marcarLeida: 1, calificar: 1, tomar: 1, responder: 1, eliminar: 1, borrarPrueba: 1, cargarPrueba: 1, verificarCanal: 1, claveCanal: 1, cerrarSeguimiento: 1, cambiarClave: 1 };
 
     // Las imágenes se suben a Drive ANTES de tomar el candado de escritura, para no frenar a los demás usuarios
-    var CON_FOTO = { crear: ['foto', ['COM']], responder: ['evidencia', ['SAC', 'CARTERA']], cerrarSeguimiento: ['evidencia', ['SAC', 'CARTERA']] };
+    var CON_FOTO = { crear: ['foto', ['COM']], calificar: ['evidencia', ['COM']], responder: ['evidencia', ['SAC', 'CARTERA']], cerrarSeguimiento: ['evidencia', ['SAC', 'CARTERA']] };
 
     return {
       handle: function (req) {
