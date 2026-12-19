@@ -868,7 +868,7 @@
     var html = '';
     if (admin) {
       var pend = all.filter(GRUPOS_ST.pendientes.f);
-      var masVieja = pend.reduce(function (m, n) { return !m || n.fechaRegistro < m ? n.fechaRegistro : m; }, null);
+      var masVieja = pend.reduce(function (m, n) { var f = n.fechaReapertura || n.fechaRegistro; return !m || f < m ? f : m; }, null);
       var tResp = promedio(all.filter(function (n) { return n.hRespuesta != null; }).map(function (n) { return n.hRespuesta; }));
       var cerr = all.filter(function (n) { return n.resuelta !== null; }), res = cerr.filter(function (n) { return n.resuelta; }).length;
       var pctRes = cerr.length ? Math.round(res * 100 / cerr.length) : null;
@@ -1001,13 +1001,13 @@
   });
   function filaStaff(n) {
     var abierta = n.estado === E.REG || n.estado === E.REV;
-    var t = abierta ? (Date.now() - new Date(n.fechaRegistro)) / 36e5 : n.hRespuesta;
-    return '<tr class="fila' + (ST.selId === n.id ? ' sel' : '') + '" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + (n.reabierta ? ' ' + marcaReab(n) : '') + '<div class="sub">' + fecha(n.fechaRegistro) + '</div></td>' +
+    var t = abierta ? (Date.now() - new Date(n.fechaReapertura || n.fechaRegistro)) / 36e5 : n.hRespuesta; // en reabiertas cuenta desde la reapertura
+    return '<tr class="fila' + (ST.selId === n.id ? ' sel' : '') + '" data-nov="' + esc(n.id) + '"><td><b>' + esc(n.id) + '</b>' + tagPrueba(n) + (n.editada ? ' <span class="marca-editada">editada</span>' : '') + (n.reabierta ? ' ' + marcaReab(n) : '') + '<div class="sub">' + fecha(n.fechaRegistro) + (n.reabierta ? '<br>↩ reabierta ' + fecha(n.fechaReapertura) : '') + '</div></td>' +
       '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub desc-1">' + esc(n.codigoCliente ? n.codigoCliente + ' · ' : '') + esc(n.descripcion) + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
       '<td>' + pill(n.estado) + (marcaSLA(n) && (n.estado === E.REG || n.estado === E.REV) ? '<div style="margin-top:4px">' + marcaSLA(n) + '</div>' : '') + (n.enSeguimiento ? '<div class="sub ' + (n.segVencido ? 'tiempo-alto' : '') + '">' + (n.segVencido ? '⚠ vencido ' : 'vence ') + fmtDiaTxt(n.fechaCompromiso) + '</div>' : '') + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
-      '<td class="' + (t > 24 ? 'tiempo-alto' : '') + '">' + horas(t) + '<div class="sub">' + (abierta ? 'abierta' : 'respuesta') + '</div></td></tr>';
+      '<td class="' + (n.slaVencido || n.slaCumple === false ? 'tiempo-alto' : '') + '">' + horas(t) + '<div class="sub">' + (abierta ? (n.reabierta ? 'desde reapertura' : 'abierta') : 'respuesta') + '</div></td></tr>';
   }
   /* ----- Cuestionario de calidad (SAC / Cartera) ----- */
   function respTxt(p, v) { return p.tipo === 'sn' ? (v === 'SI' ? 'Sí' : v === 'NO' ? 'No' : v) : p.tipo === 'fecha' ? fmtDiaTxt(v) : v; }
