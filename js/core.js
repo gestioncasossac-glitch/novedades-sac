@@ -117,6 +117,39 @@ var NovCore = (function () {
   function activo(r) { var a = s(r.activo).toUpperCase(); return a === '' || a === 'SI' || a === 'SÍ' || a === 'TRUE'; }
   function horasEntre(a, b) { return (new Date(b) - new Date(a)) / 36e5; }
 
+  // ---------- Plazo de respuesta: 3 días hábiles (lun-vie sin festivos de Colombia) ----------
+  var SLA_DIAS = 3, DIA = 864e5, TZ_MS = 5 * 36e5; // Bogotá = UTC-5 todo el año
+  function ymd(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function diaLocal(v) { var t = new Date(v).getTime() - TZ_MS; return t - ((t % DIA) + DIA) % DIA; } // medianoche local, como UTC
+  var _fest = {};
+  function festivosCO(y) {
+    if (_fest[y]) return _fest[y];
+    // Domingo de Pascua (algoritmo de Meeus)
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+      mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1, pascua = Date.UTC(y, mes - 1, dia);
+    function lunes(ms) { var w = new Date(ms).getUTCDay(); return w === 1 ? ms : ms + ((8 - w) % 7) * DIA; } // Ley Emiliani
+    var set = {};
+    [[0, 1], [4, 1], [6, 20], [7, 7], [11, 8], [11, 25]].forEach(function (x) { set[ymd(Date.UTC(y, x[0], x[1]))] = 1; });
+    [[0, 6], [2, 19], [5, 29], [7, 15], [9, 12], [10, 1], [10, 11]].forEach(function (x) { set[ymd(lunes(Date.UTC(y, x[0], x[1])))] = 1; });
+    [-3, -2].forEach(function (o) { set[ymd(pascua + o * DIA)] = 1; });            // Jueves y Viernes Santo
+    [43, 64, 71].forEach(function (o) { set[ymd(pascua + o * DIA)] = 1; });        // Ascensión, Corpus, Sagrado Corazón (lunes)
+    return (_fest[y] = set);
+  }
+  function esHabil(dms) { var w = new Date(dms).getUTCDay(); return w !== 0 && w !== 6 && !festivosCO(new Date(dms).getUTCFullYear())[ymd(dms)]; }
+  // Vence al final del 3.er día hábil siguiente al día de inicio (registro o reapertura)
+  function limiteSLA(inicio) {
+    if (!inicio) return '';
+    var d = diaLocal(inicio), n = 0;
+    while (n < SLA_DIAS) { d += DIA; if (esHabil(d)) n++; }
+    return new Date(d + DIA - 1000 + TZ_MS).toISOString();
+  }
+  function habilesHasta(desdeMs, limiteIso) { // días hábiles que quedan entre hoy y el día límite (incluido)
+    var d = diaLocal(desdeMs), fin = diaLocal(limiteIso), n = 0;
+    while (d < fin) { d += DIA; if (esHabil(d)) n++; }
+    return n;
+  }
+
   function create(S) {
     function iso() { return S.now().toISOString(); }
     function log(id, actor, accion, detalle) {
@@ -176,10 +209,18 @@ var NovCore = (function () {
       var ini = s(n.fechaReapertura) || n.fechaRegistro;
       o.hToma = n.fechaToma ? horasEntre(ini, n.fechaToma) : null;
       o.hRespuesta = n.fechaRespuesta ? horasEntre(ini, n.fechaRespuesta) : null;
+      o.slaLimite = limiteSLA(ini);
+      if (n.fechaRespuesta) { o.slaCumple = new Date(n.fechaRespuesta) <= new Date(o.slaLimite); }
+      else if (n.estado === E.REG || n.estado === E.REV) {
+        var ahora = S.now().getTime();
+        o.slaVencido = ahora > new Date(o.slaLimite).getTime();
+        o.slaRestan = o.slaVencido ? 0 : habilesHasta(ahora, o.slaLimite); // 0 = vence hoy
+      }
       o.reaperturas = Number(n.reaperturas || 0);
       o.reabierta = o.reaperturas > 0;
       o.revision = o.reaperturas + 1;
       try { o.rondas = s(n.rondas) ? JSON.parse(n.rondas) : []; } catch (e) { o.rondas = []; }
+      o.rondas.forEach(function (r) { r.slaLimite = limiteSLA(r.inicio); r.slaCumple = r.fechaRespuesta ? new Date(r.fechaRespuesta) <= new Date(r.slaLimite) : null; });
       o.puedeReabrir = n.estado === E.RES && o.reaperturas < MAX_REAP;
       try { o.cuestionario = s(n.cuestionario) ? JSON.parse(n.cuestionario) : null; } catch (e) { o.cuestionario = null; }
       o.enSeguimiento = n.estado === E.SEG;
@@ -618,7 +659,7 @@ var NovCore = (function () {
     };
   }
 
-  return { create: create, COLS: COLS, ESTADOS: E, TIPOS: TIPOS, MOTIVOS: MOTIVOS, CUESTIONARIO: CUESTIONARIO, COMUN: COMUN, preguntasDe: preguntasDe, CAUSAS: CAUSAS, ACCIONES: ACCIONES };
+  return { create: create, COLS: COLS, ESTADOS: E, TIPOS: TIPOS, MOTIVOS: MOTIVOS, CUESTIONARIO: CUESTIONARIO, SLA_DIAS: SLA_DIAS, limiteSLA: limiteSLA, festivosCO: festivosCO, COMUN: COMUN, preguntasDe: preguntasDe, CAUSAS: CAUSAS, ACCIONES: ACCIONES };
 })();
 
 if (typeof module !== 'undefined') module.exports = NovCore;

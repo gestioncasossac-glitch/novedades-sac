@@ -38,6 +38,23 @@
   }
   function clienteTxt(n) { return esc(n.nombreCliente || 'Sin nombre') + (n.codigoCliente ? ' <span class="sub-cod">' + esc(n.codigoCliente) + '</span>' : ''); }
   function tagPrueba(n) { return n.prueba ? ' <span class="tag-prueba">PRUEBA</span>' : ''; }
+  // Plazo de respuesta: 3 días hábiles desde el registro (o desde la reapertura)
+  var fmtLim = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', weekday: 'short', day: 'numeric', month: 'short' });
+  function limTxt(v) { return v ? fmtLim.format(new Date(v)).replace(/\./g, '') : ''; }
+  function marcaSLA(n) {
+    if (n.slaVencido) return '<span class="sla vencida" title="Plazo: ' + NovCore.SLA_DIAS + ' días hábiles">⚠ Plazo vencido · ' + limTxt(n.slaLimite) + '</span>';
+    if (n.slaRestan === 0) return '<span class="sla hoy" title="Último día del plazo">⏳ Vence hoy</span>';
+    if (n.slaRestan != null) return '<span class="sla">⏱ Vence ' + limTxt(n.slaLimite) + ' · ' + n.slaRestan + (n.slaRestan === 1 ? ' día hábil' : ' días hábiles') + '</span>';
+    if (n.slaCumple === true) return '<span class="sla ok">✓ Respondida en plazo</span>';
+    if (n.slaCumple === false) return '<span class="sla fuera">✗ Respondida fuera de plazo</span>';
+    return '';
+  }
+  function bloquePlazo(n, staff) {
+    var m = marcaSLA(n); if (!m) return '';
+    var txt = staff ? 'Plazo de respuesta: <b>' + NovCore.SLA_DIAS + ' días hábiles</b> · vence ' + limTxt(n.slaLimite) + ' a medianoche'
+      : (n.slaRestan != null || n.slaVencido ? 'Te responderemos a más tardar el <b>' + limTxt(n.slaLimite) + '</b> (' + NovCore.SLA_DIAS + ' días hábiles)' : 'Plazo de respuesta: ' + NovCore.SLA_DIAS + ' días hábiles');
+    return '<div class="plazo">' + m + '<div>' + txt + (n.reabierta ? ' · <i>el plazo se reinició con la reapertura</i>' : '') + '</div></div>';
+  }
   function marcaReab(n) { return n.reabierta ? '<span class="marca-reab" title="El COM reabrió el caso">↩ Reabierta' + (n.reaperturas > 1 ? ' ×' + n.reaperturas : '') + '</span>' : ''; }
   function marcaResuelta(n) { return n.resuelta === true ? '<span class="res si">✅ Resuelta</span>' : n.resuelta === false ? '<span class="res no">❌ No resuelta</span>' : ''; }
   function toast(msg, error) {
@@ -578,7 +595,7 @@
       var cq = staff && r.cuestionario ? bloqueCuestionario({ cuestionario: r.cuestionario, tipo: n.tipo, motivo: n.motivo, resultadoSeguimiento: r.resultadoSeguimiento, fechaSeguimiento: r.fechaSeguimiento }) : '';
       return '<div class="tz-paso"><div class="tz-bola">' + (i + 1) + '</div><div class="tz-cuerpo">' +
         '<div class="tz-tit">Revisión ' + (i + 1) + ' <small>' + (i === 0 ? 'registrada' : 'reabierta') + ' ' + fecha(r.inicio) + '</small></div>' +
-        (r.respuesta ? '<div class="tz-resp"><b>💬 ' + esc(r.responsable || 'Respuesta') + '</b> <small>' + fecha(r.fechaRespuesta) + '</small><div class="texto-largo">' + esc(r.respuesta) + '</div>' +
+        (r.respuesta ? '<div class="tz-resp"><b>💬 ' + esc(r.responsable || 'Respuesta') + '</b> <small>' + fecha(r.fechaRespuesta) + '</small>' + (r.slaCumple === true ? ' <span class="sla ok">✓ en plazo</span>' : r.slaCumple === false ? ' <span class="sla fuera">✗ fuera de plazo</span>' : '') + '<div class="texto-largo">' + esc(r.respuesta) + '</div>' +
           (r.evidenciaId ? '<button class="btn btn-linea btn-chico" data-rf="' + i + '|evidencia">📎 Ver evidencia de la respuesta</button><div class="rf-box"></div>' : '') + '</div>' : '') +
         (cq ? '<details class="tz-cq"><summary>📋 Ver cuestionario de esta revisión</summary>' + cq + '</details>' : '') +
         '<div class="tz-reab"><b>↩ El COM reabrió el caso</b> <small>' + fecha(r.fechaReapertura) + '</small><div class="texto-largo">“' + esc(r.comentarioCom) + '”</div>' +
@@ -618,7 +635,7 @@
     var n = ST.novs.filter(function (x) { return x.id === id; })[0]; if (!n) return;
     var califica = n.estado === E.RES;
     abrirModal('<h3>' + esc(n.id) + '</h3>' + pill(n.estado),
-      '<div class="tarjeta">' + lineaTiempo(n) + '</div>' +
+      '<div class="tarjeta">' + lineaTiempo(n) + bloquePlazo(n, false) + '</div>' +
       (n.enSeguimiento ? '<div class="seg-aviso com">🔁 <b>Se le hará seguimiento a tu novedad</b><br>Fecha de compromiso: <b>' + fmtDiaTxt(n.fechaCompromiso) + '</b>. Cuando se complete te avisaremos aquí para que confirmes si se resolvió.</div>' : '') +
       (n.reabierta && n.estado !== E.CER ? '<div class="reab-aviso com">↩ <b>Reabriste este caso</b> · revisión ' + n.revision + '. SAC o Cartera lo revisarán de nuevo con tu nueva evidencia.</div>' : '') +
       bloqueRespuesta(n) +
@@ -869,7 +886,13 @@
         '<div class="kpis-cab"><span class="marca"></span>Indicadores · <b>' + esc(filtroTxt) + '</b></div><div class="kpis">' +
         '<div class="kpi' + (pend.length ? ' alerta' : '') + '"><small>Pendientes</small><b>' + pend.length + '</b><span>' + (masVieja ? 'la más antigua ' + hace(masVieja) : 'al día ✓') + '</span></div>' +
         '<div class="kpi"><small>En revisión</small><b>' + all.filter(GRUPOS_ST.revision.f).length + '</b><span>casos tomados</span></div>' +
-        '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro</span></div>' +
+        '<div class="kpi"><small>Tiempo prom. respuesta</small><b>' + horas(tResp) + '</b><span>desde el registro o la reapertura</span></div>' +
+        (function () {
+          var resp = [], venc = all.filter(function (n) { return n.slaVencido; }).length;
+          all.forEach(function (n) { if (n.slaCumple === true || n.slaCumple === false) resp.push(n.slaCumple); (n.rondas || []).forEach(function (r) { if (r.slaCumple === true || r.slaCumple === false) resp.push(r.slaCumple); }); });
+          var ok = resp.filter(Boolean).length, pct = resp.length ? Math.round(ok * 100 / resp.length) : null;
+          return '<div class="kpi' + (venc ? ' alerta' : '') + '"><small>En plazo (' + NovCore.SLA_DIAS + ' días hábiles)</small><b>' + (pct == null ? '–' : pct + '%') + '</b><span>' + ok + ' de ' + resp.length + ' respuestas · ' + (venc ? venc + ' vencida' + (venc > 1 ? 's' : '') + ' sin responder' : 'ninguna vencida ✓') + '</span></div>';
+        })() +
         '<div class="kpi' + (pctRes !== null && pctRes < 80 ? ' alerta' : '') + '"><small>% Resueltas</small><b>' + (pctRes === null ? '—' : pctRes + '%') + '</b><span>' + res + ' de ' + cerr.length + ' cerradas por el COM</span></div>' +
         '<div class="kpi"><small>Total</small><b>' + all.length + '</b><span>novedades registradas</span></div>' +
         '<div class="kpi kpi-area"><small>Por área</small><div class="area-fila"><span><i style="background:#1747C9"></i>SAC</span><b>' + cta('ENTREGA') + '</b></div>' +
@@ -983,7 +1006,7 @@
       '<td><b style="color:var(--azul-noche)">' + esc(n.nombreCliente || '—') + '</b>' + (n.tieneFoto ? ' 📷' : '') + '<div class="sub desc-1">' + esc(n.codigoCliente ? n.codigoCliente + ' · ' : '') + esc(n.descripcion) + '</div></td>' +
       '<td><span class="tipo-tag ' + esc(n.tipo) + '">' + esc(n.tipoNombre) + '</span><div class="sub">' + esc(n.motivo) + '</div></td>' +
       '<td>' + esc(n.comCodigo) + '<div class="sub">' + esc(n.unidad) + '</div></td>' +
-      '<td>' + pill(n.estado) + (n.enSeguimiento ? '<div class="sub ' + (n.segVencido ? 'tiempo-alto' : '') + '">' + (n.segVencido ? '⚠ vencido ' : 'vence ') + fmtDiaTxt(n.fechaCompromiso) + '</div>' : '') + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
+      '<td>' + pill(n.estado) + (marcaSLA(n) && (n.estado === E.REG || n.estado === E.REV) ? '<div style="margin-top:4px">' + marcaSLA(n) + '</div>' : '') + (n.enSeguimiento ? '<div class="sub ' + (n.segVencido ? 'tiempo-alto' : '') + '">' + (n.segVencido ? '⚠ vencido ' : 'vence ') + fmtDiaTxt(n.fechaCompromiso) + '</div>' : '') + (n.resuelta !== null ? '<div style="margin-top:4px">' + marcaResuelta(n) + '</div>' : '') + '</td>' +
       '<td class="' + (t > 24 ? 'tiempo-alto' : '') + '">' + horas(t) + '<div class="sub">' + (abierta ? 'abierta' : 'respuesta') + '</div></td></tr>';
   }
   /* ----- Cuestionario de calidad (SAC / Cartera) ----- */
@@ -1124,7 +1147,7 @@
     var pos = (ST.listaIds || []).indexOf(id), tot = (ST.listaIds || []).length;
     mostrarDetalle('<h3>' + esc(n.id) + '</h3>' + pill(n.estado) + tagPrueba(n) + (pos >= 0 && enPC() ? '<span class="det-nav"><button data-nav="-1" title="Anterior (↑)">‹</button>' + (pos + 1) + ' de ' + tot + '<button data-nav="1" title="Siguiente (↓)">›</button></span>' : ''),
       '<div class="det-grid"><div class="det-col">' +
-      avisoReabierta(n) + '<div class="tarjeta">' + lineaTiempo(n) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) + bloqueCuestionario(n) + bloqueTrazabilidad(n, true) +
+      avisoReabierta(n) + '<div class="tarjeta">' + lineaTiempo(n) + bloquePlazo(n, true) + '</div>' + bloqueDatos(n, true) + bloqueRespuesta(n) + bloqueCalif(n) + bloqueCuestionario(n) + bloqueTrazabilidad(n, true) +
       '</div><div class="det-col">' +
       (soloVer ? '<div class="tarjeta ayuda" style="color:var(--gris)">👁️ Vista de consulta: Administración ve el caso, pero solo SAC o Cartera pueden tomarlo y responderlo.</div>' : '') +
       (!soloVer && n.estado === E.REG ? '<button class="btn btn-azul btn-bloque" id="btomar">🔍 Tomar caso (pasar a En revisión)</button>' : '') +
